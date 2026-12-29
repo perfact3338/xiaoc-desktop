@@ -4,8 +4,13 @@ const W = { s: '晴天', r: '雨天', b: '彩虹' }, SPAN = { APEN: '全天', N:
 const sq = t => t.replace(/\s+/g, '').replace('靈像', '靈橡').replace('紫光沙灘', '紫光海灘').replace('跳跳臺', '跳跳台');
 const PLACES = [...new Set(D.flatMap(o => o.loc.split('/').flatMap(x => x.split('-'))).filter(Boolean))].sort((a, b) => b.length - a.length);
 const PARENT = D.flatMap(o => o.loc.split('/')).filter(x => x.includes('-')).map(x => x.split('-'));
-const info = o => ({ n: o.n, k: o.k, place: o.loc.replaceAll('-', '的').replaceAll('/', '、') || (o.s && o.s !== '海貝' ? '活動限定，地點沒資料' : '地點還沒查到'), time: SPAN[o.t], sky: o.w.length === 3 ? '什麼天氣都可以' : [...o.w].map(c => W[c]).join('、'), lv: o.lv, g: o.g, note: o.note, q: o.q, s: o.s || '' });
-const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
+/* this season's: d = [opens, ends] */
+const clock = () => +(process.env.XC_NOW ? new Date(process.env.XC_NOW) : new Date()), state = o => !o.d ? '' : clock() < +new Date(o.d[0]) ? 'soon' : clock() >= +new Date(o.d[1]) ? 'over' : 'now', day = x => { const d = new Date(+new Date(x) + 288e5); return d.getUTCMonth() + 1 + '/' + d.getUTCDate(); };
+const placeOf = o => state(o) === 'over' ? '季節結束了，現在抓不到' : o.loc.replaceAll('-', '的').replaceAll('/', '、') || (o.s && o.s !== '海貝' ? '以前活動的限定，現在應該抓不到' : '地點還沒查到');
+const noteOf = o => state(o) === 'soon' ? day(o.d[0]) + ' 早上 6 點才開放' : state(o) === 'now' ? '抓到 ' + day(o.d[1]) + ' 早上 6 點為止' : o.note;
+const info = o => ({ n: o.n, k: o.k, place: placeOf(o), time: SPAN[o.t], sky: o.w.length === 3 ? '什麼天氣都可以' : [...o.w].map(c => W[c]).join('、'), lv: o.lv, g: o.g, note: noteOf(o), q: o.q, s: o.s || '' });
+const HUE = '紅藍綠紫黃粉橙青白黑灰棕金銀彩橘';   // 小藍雀 is not a badly read 小綠雀
+const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n += HUE.includes(a[i]) && HUE.includes(b[i]) ? 9 : 1; return n; };
 function near(z) {
   if (BY.has(z)) return z; const n = z.length; if (n < 3) return null;
   const C = [...BY.keys()].filter(k => k.length === n).map(k => [diff(z, k), k]).sort((a, b) => a[0] - b[0]);
@@ -21,7 +26,7 @@ function times(t) {
 }
 function guess(t, { seen = [], limit = 8, now = false } = {}) {
   const P = where(t), kind = (now ? /魚|釣/ : /魚類觀察|釣/).test(t) ? '魚' : /蟲/.test(t) ? '蟲' : (now ? /鳥/ : /觀鳥|鳥類/).test(t) ? '鳥' : '', used = [];
-  const C = D.filter(o => o.loc && (!kind || o.k === kind) && !seen.includes(o.n)).map(o => [fits(o, P), o]).filter(c => c[0]); if (!C.length) return null;
+  const C = D.filter(o => o.loc && !/soon|over/.test(state(o)) && (!kind || o.k === kind) && !seen.includes(o.n)).map(o => [fits(o, P), o]).filter(c => c[0]); if (!C.length) return null;
   const top = Math.max(...C.map(c => c[0])); let L = C.filter(c => c[0] === top).map(c => c[1]);
   const has = (v, all) => [...v].every(c => all.includes(c)), lv = t.match(/(?:等級|lv\.?)[:：]?(\d{1,2})|(\d{1,2})級/i), sky = [['s', /晴/], ['r', /雨天|下雨/], ['b', /彩虹/]].filter(x => x[1].test(t)).map(x => x[0]).join(''), tm = times(t);
   for (const [name, v, ok] of [['時段', tm, o => now ? has(tm, o.t) : o.t === tm], ['天氣', sky, o => now ? has(sky, o.w) : o.w === sky], ['等級', lv, o => o.lv === +(lv[1] || lv[2])]]) { if (!v) continue; const K = L.filter(ok); if (K.length) { L = K; used.push(name); } }
@@ -43,9 +48,22 @@ function scan(lines, mouse) {
   if (hits.length) { const f = nh < 9 ? hits.reduce((a, b) => d(b) < d(a) ? b : a) : hits.reduce((a, b) => b[2] > a[2] ? b : a), rest = names.filter(n => n !== f[3]); return { ok: true, kind: 'dex', near: nh < 9, main: info(BY.get(f[3])), rest: rest.slice(0, 6).map(n => info(BY.get(n))), more: Math.max(0, rest.length - 6) }; }
   if (where(all).length && /魚類觀察|蟲蟲物語|觀鳥日記/.test(all)) return guess(all); return null;
 }
+/* the collection book: which card is the mouse on? its name is the first one straight below. A name we do not have is said so, never swapped for the one next to it */
+const BOOK = /魚類觀察|蟲蟲物語|觀鳥日記|當前潮流季/, UI = /潮流季|^日常$|全部|資訊|獲得|物語|觀察|日記|事件|限定|任務|全天|晴天|雨天|彩虹|時間|天氣|等級|解鎖|尚未|可以/;
+function page(lines, mouse, sure) {
+  const seg = pieces(lines), all = seg.map(s => sq(s[0])).join(' '); if (!mouse || !sure && !BOOK.test(all)) return null;
+  const L = seg.map(([t, x, y, h]) => { const z = sq(t), blank = /^[?？]{2,}$/.test(z), own = /^暫未獲?得/.test(z), c = (z.match(/[\u3400-\u9fff]/g) || []).join('').replace(/^暫未獲?得/, ''); return { c, x, y, h, blank, own }; }).filter(s => s.blank || s.own && s.c.length > 1 || s.c.length > 1 && s.c.length < 11 && !UI.test(s.c) && where(s.c).join('').length < s.c.length - 1);
+  const on = L.filter(s => { const dx = Math.abs(s.x - mouse[0]) / s.h, dy = (s.y - mouse[1]) / s.h; return s.own ? dx < 9 && Math.abs(dy) < 12 : dx < 4.6 && dy > -1.2 && dy < 8.6; }).sort((a, b) => a.own - b.own || a.y - b.y)[0];
+  const inGrid = s => L.some(o => o !== s && (Math.abs(o.y - s.y) < .7 * s.h && Math.abs(o.x - s.x) > 3 * s.h || Math.abs(o.x - s.x) < .8 * s.h && Math.abs(o.y - s.y) > 4 * s.h));
+  if (!on || !on.blank && !on.own && !near(on.c) && !inGrid(on)) {   // on the open page at the right: the big name there
+    const K = L.filter(s => !s.blank && near(s.c)).sort((a, b) => b.h - a.h), n = K.length && (K.length === 1 || K[0].h > 1.15 * K[1].h) && near(K[0].c); return n ? { ok: true, kind: 'dex', near: false, main: info(BY.get(n)), rest: [], more: 0 } : { ok: false, why: 'aim' }; }
+  if (on.blank) return guess(all) || { ok: false, why: 'need place' };
+  const n = near(on.c); if (!n) return { ok: false, why: 'not in book', n: on.c, seg: on };
+  const rest = [...new Set(L.filter(s => !s.blank && s !== on).map(s => near(s.c)).filter(x => x && x !== n))]; return { ok: true, kind: 'dex', near: true, main: info(BY.get(n)), rest: rest.slice(0, 3).map(x => info(BY.get(x))), more: 0 };
+}
 function ask(q) {
   const t = sq(q), got = []; let left = t; for (const n of [...BY.keys()].sort((a, b) => b.length - a.length)) if (left.includes(n) && (n.length > 1 || t === n || new RegExp(n + '(在|要|怎|去|哪)').test(t))) { got.push(BY.get(n)); left = left.replaceAll(n, '。'); }
   if (got.length) return { ok: true, kind: got.length > 1 ? 'dexlist' : 'dex', main: info(got[0]), rest: got.slice(1, 7).map(info), more: Math.max(0, got.length - 7) };
   return where(t).length && /釣|魚|蟲|抓|鳥|拍/.test(t) ? guess(t, { limit: 10, now: true }) : null;
 }
-module.exports = { ask, scan, pieces, count: D.length };
+module.exports = { ask, scan, page, pieces, count: D.length };

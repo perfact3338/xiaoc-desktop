@@ -27,9 +27,12 @@ function maybe(lines, mouse) {
 }
 /* near the mouse, what did it read? for the note in the log */
 const heard = (lines, mouse) => petit.pieces(lines).filter(s => /[\u3400-\u9fff]/.test(s[0])).map(s => [mouse ? Math.hypot(s[1] - mouse[0], s[2] - mouse[1]) : 0, s[0]]).sort((a, b) => a[0] - b[0]).slice(0, 7).map(s => s[1].slice(0, 16)).join(' | ');
-async function again({ im, native, x, y, read, log }) {
+async function again({ im, native, x, y, read, log, book }) {
   const { list, k, X, Y } = crops(im, native, x, y), m = [(x - X) * k, (y - Y) * k], got = [];
-  for (let i = 0; i < list.length; i++) { const o = await read(list[i]()); if (!o.ok) { log && log('read again', i + 1, o.why); continue; } const L = [].concat(o.lines || []).map(l => ({ w: Array.isArray(l.w[0]) ? l.w : [l.w] })); got.push(L); const r = known(L, m); log && log('read again', i + 1, r ? r.ok ? r.kind : r.why : 'nothing', heard(L, m)); if (r && r.ok && r.near !== false && r.kind !== 'guess') return r; }
+  for (let i = 0; i < list.length; i++) { const o = await read(list[i]()); if (!o.ok) { log && log('read again', i + 1, o.why); continue; } const L = [].concat(o.lines || []).map(l => ({ w: Array.isArray(l.w[0]) ? l.w : [l.w] })); got.push(L); const r = book ? dex.page(L, m, true) : known(L, m); log && log('read again', i + 1, r ? r.ok ? r.kind : r.why : 'nothing', heard(L, m)); if (r && r.ok && r.near !== false && r.kind !== 'guess') return r; }
+  if (book) { const P = got.map(L => dex.page(L, m, true)).filter(r => r && r.why === 'not in book'); if (!P.length) return null; const n = P.map(r => r.n).sort((a, b) => P.filter(r => r.n === b).length - P.filter(r => r.n === a).length || b.length - a.length)[0], C = heart.names(false).filter(k => k.length === n.length && n.length > 2).map(k => [dist(n, k), k]).filter(c => c[0] > 0 && c[0] < .6); if (C.length === 1) return { ...dex.ask(C[0][1]), near: true };
+    const sub = k => { let i = 0; for (const c of k) if (c === n[i]) i++; return i === n.length; }, K = heart.names(false).filter(k => k.length > n.length && k.length <= n.length + 2 && sub(k));   // letters the reader dropped
+    return K.length ? { ok: true, kind: 'heartmaybe', lo: 1, list: K.slice(0, 6).map(k => heart.brief(k, dex, petit)).filter(Boolean) } : { ok: false, why: 'not in book', n }; }
   return got.map(L => maybe(L, m)).filter(r => r && r.ok).sort((a, b) => a.lo - b.lo || (a.list ? 1 : 0) - (b.list ? 1 : 0))[0] || null;
 }
 /* a name heard one letter wrong in a spoken question */
