@@ -40,7 +40,7 @@ function scan(lines, mouse) {
   for (const [t, x, y, h] of seg) { const z = sq(t); if (/^[?？]{2,}$/.test(z)) { q.push([x, y, h]); continue; } const c = (z.match(/[\u3400-\u9fff]/g) || []).join(''), n = c && near(c); if (n && !(n.length < 3 && z.length > n.length + 3)) hits.push([x, y, h, n]); }
   const d = s => mouse ? Math.hypot(s[0] - mouse[0], s[1] - mouse[1]) / Math.max(s[2], 1) : 1e9, names = [...new Set(hits.map(h => h[3]))], nq = Math.min(1e9, ...q.map(d)), nh = Math.min(1e9, ...hits.map(d));
   if (q.length && (!hits.length || nq < nh && nq < 9)) { const g = guess(all, { seen: names }); if (g) return g; if (!hits.length) return { ok: false, why: 'need place' }; }
-  if (hits.length) { const f = nh < 9 ? hits.reduce((a, b) => d(b) < d(a) ? b : a) : hits.reduce((a, b) => b[2] > a[2] ? b : a), rest = names.filter(n => n !== f[3]); return { ok: true, kind: 'dex', main: info(BY.get(f[3])), rest: rest.slice(0, 6).map(n => info(BY.get(n))), more: Math.max(0, rest.length - 6) }; }
+  if (hits.length) { const f = nh < 9 ? hits.reduce((a, b) => d(b) < d(a) ? b : a) : hits.reduce((a, b) => b[2] > a[2] ? b : a), rest = names.filter(n => n !== f[3]); return { ok: true, kind: 'dex', near: nh < 9, main: info(BY.get(f[3])), rest: rest.slice(0, 6).map(n => info(BY.get(n))), more: Math.max(0, rest.length - 6) }; }
   if (where(all).length && /魚類觀察|蟲蟲物語|觀鳥日記/.test(all)) return guess(all); return null;
 }
 function ask(q) {

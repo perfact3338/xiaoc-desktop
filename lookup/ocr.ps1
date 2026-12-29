@@ -32,5 +32,5 @@ while ($null -ne ($p = $in.ReadLine())) {
     $rows = New-Object System.Collections.ArrayList
     foreach ($line in $r.Lines) { $words = New-Object System.Collections.ArrayList; foreach ($one in $line.Words) { $q = $one.BoundingRect; $null = $words.Add(@([string]$one.Text, [int]$q.X, [int]$q.Y, [int]$q.Width, [int]$q.Height)) }; $null = $rows.Add(@{ w = $words }) }
     Say @{ ok = $true; lines = $rows }
-  } catch { Say @{ ok = $false; why = [string]$_.Exception.Message } } finally { if ($st) { $st.Dispose() } }
+  } catch { Say @{ ok = $false; why = [string]$_.Exception.Message } } finally { if ($b) { $b.Dispose(); $b = $null }; $d = $null; $f = $null; if ($st) { $st.Dispose() }; [GC]::Collect() }
 }

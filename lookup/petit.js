@@ -32,7 +32,7 @@ function scan(lines, mouse) {
   const mine = names.filter(only).length + new Set(all.match(MINE)).size, yours = names.filter(theirs).length + new Set(all.match(YOURS)).size; if (yours > mine) return null;
   const nh = Math.min(...hits.map(d)); if (unread < nh && unread < 9) return mine ? { ok: false, why: 'unknown one' } : null;
   const ours = hits.filter(h => BY.has(h[3])), f = nh < 9 ? hits.reduce((a, b) => d(b) < d(a) ? b : a) : ours.reduce((a, b) => b[2] > a[2] ? b : a); if (!BY.has(f[3])) return null;
-  const rest = names.filter(n => n !== f[3] && BY.has(n)); return { ok: true, kind: 'petit', main: info(BY.get(f[3])), rest: rest.slice(0, 6).map(n => info(BY.get(n))), more: Math.max(0, rest.length - 6), both: mine === yours && H.has(f[3]) };
+  const rest = names.filter(n => n !== f[3] && BY.has(n)); return { ok: true, kind: 'petit', near: nh < 9, main: info(BY.get(f[3])), rest: rest.slice(0, 6).map(n => info(BY.get(n))), more: Math.max(0, rest.length - 6), both: mine === yours && H.has(f[3]) };
 }
 const REG = [[/沐雪|H?84/i, 'H84'], [/H83|八三/i, 'H83'], [/T31|三一/i, 'T31'], [/禾夏/, '禾'], [/塔法/, '塔'], [/星海/, '星']], PL = ['平原湖泊', '山地湖泊', '瀑布', '近海', '河流', '空中', '樹幹', '草地', '花朵', '灌木', '礦石', '作物', '海邊', '崖壁'];
 /* what is out there right now. The game runs on real time; day is 6-18, night 18-6. Seasons by month (12-2 winter), Taiwan time */
