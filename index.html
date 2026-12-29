@@ -4,10 +4,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;user-selec
 #say{position:absolute;left:4%;right:4%;top:1%;display:flex;flex-direction:column;align-items:center;gap:4px;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;pointer-events:none}#say.on{opacity:1;transform:none}
 #he{font-size:12px;color:#fff;background:rgba(28,33,52,.78);padding:2px 10px;border-radius:9px;max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#he:empty{display:none}
 #she{font-size:16px;line-height:1.45;font-weight:600;color:#2b2130;background:#fffaf3;padding:8px 14px;border-radius:14px;box-shadow:0 3px 12px rgba(0,0,0,.28);max-height:4.4em;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end}#she:empty{display:none}
-#bar{position:absolute;right:3%;top:38%;display:flex;flex-direction:column;gap:6px;opacity:0;transition:opacity .15s}#bar.on{opacity:1}#bar button{width:32px;height:32px;border:0;border-radius:50%;background:rgba(28,33,52,.86);color:#fff;font:600 15px/1 inherit;cursor:pointer}#bar button:hover{background:#ff8a3c;color:#261200}
+#bar{position:absolute;right:3%;top:26%;display:flex;flex-direction:column;gap:6px;opacity:0;transition:opacity .15s}#bar.on{opacity:1}#bar button{width:32px;height:32px;border:0;border-radius:50%;background:rgba(28,33,52,.86);color:#fff;font:600 15px/1 inherit;cursor:pointer}#bar button:hover{background:#ff8a3c;color:#261200}
 #fd{display:none;position:absolute;left:50%;transform:translateX(-50%);bottom:26px;font-size:14px;font-weight:700;color:#261200;background:#ffc45c;border-radius:14px;padding:5px 13px;box-shadow:0 0 0 3px rgba(255,196,92,.35);z-index:9;white-space:nowrap;pointer-events:none}.find #fd{display:block}
 </style></head><body><div id="vids" aria-hidden="true"></div><canvas id="gl"></canvas><div id="say" aria-live="polite"><div id="he"></div><div id="she"></div></div>
-<div id="bar"><button id="bask" title="查一下" aria-label="查一下">？</button><button id="bset" title="設定" aria-label="設定">⚙</button><button id="bup" title="大一點" aria-label="大一點">＋</button><button id="bdn" title="小一點" aria-label="小一點">－</button></div><div id="fd">查資料中…</div><div id="hint" hidden></div>
+<div id="bar"><button id="blook" title="看滑鼠指的名字" aria-label="看滑鼠指的名字">看</button><button id="bask" title="查一下" aria-label="查一下">？</button><button id="bset" title="設定" aria-label="設定">⚙</button><button id="bup" title="大一點" aria-label="大一點">＋</button><button id="bdn" title="小一點" aria-label="小一點">－</button></div><div id="fd">查資料中…</div><div id="hint" hidden></div>
 <script>
 "use strict";
 const $=i=>document.getElementById(i),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),ss=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)},mix=(a,b,t)=>a+(b-a)*t;
@@ -169,13 +169,14 @@ let pt=0;pc.on('price',m=>{clearTimeout(pt);if(m.on){finding=true;document.docum
 /* ---------- mouse: only she and her buttons catch it, everything else goes through to the desktop ---------- */
 let mx=-1,my=-1,over_=false,down=null,moved=false,px=new Uint8Array(4);
 addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;moved=true;if(down&&!down.d&&Math.hypot(e.screenX-down.x,e.screenY-down.y)>5){down.d=true;pc.drag(true)}});
+pc.on('mouse',p=>{if(down)return;mx=p?p[0]:-1;my=p?p[1]:-1;moved=true});
 document.addEventListener('mouseleave',()=>{if(!down){mx=-1;moved=true}});
 addEventListener('mousedown',e=>{if(e.button===0&&e.target===$('gl'))down={x:e.screenX,y:e.screenY,d:false}});
 addEventListener('mouseup',()=>{if(!down)return;if(down.d)pc.drag(false);else poke();down=null});
 addEventListener('contextmenu',e=>{e.preventDefault();pc.settings()});
-function probe(w,h){if(!moved||down)return;moved=false;let on=false;if(mx>=0){const el=document.elementFromPoint(mx,my);on=!!(el&&el.closest('#bar')&&over_);if(!on){const r=w/innerWidth;gl.readPixels(Math.round(mx*r),Math.round(h-my*r),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);on=px[3]>40||(over_&&mx>innerWidth*.8&&my>innerHeight*.3&&my<innerHeight*.66)}}
+function probe(w,h){if(!moved||down)return;moved=false;let on=false;if(mx>=0){const el=document.elementFromPoint(mx,my);on=!!(el&&el.closest('#bar')&&over_);if(!on){const r=w/innerWidth;gl.readPixels(Math.round(mx*r),Math.round(h-my*r),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);on=px[3]>40||(over_&&mx>innerWidth*.8&&my>innerHeight*.22&&my<innerHeight*.82)}}
  if(on!==over_){over_=on;pc.hit(on);$('bar').classList.toggle('on',on);$('gl').style.cursor=on?'pointer':''}}
-$('bask').onclick=()=>pc.asking();$('bset').onclick=()=>pc.settings();$('bup').onclick=()=>pc.set({size:Math.min(1000,CFG.size+60)});$('bdn').onclick=()=>pc.set({size:Math.max(300,CFG.size-60)});
+$('blook').onclick=()=>pc.peek();$('bask').onclick=()=>pc.asking();$('bset').onclick=()=>pc.settings();$('bup').onclick=()=>pc.set({size:Math.min(1000,CFG.size+60)});$('bdn').onclick=()=>pc.set({size:Math.max(300,CFG.size-60)});
 pc.on('shown',v=>{hidden=!v;if(v)wave()});pc.on('cfg',c=>{CFG=c});pc.on('note',t=>note(t,9000));
 (async()=>{try{CFG=await pc.cfg();const img=s=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>no(new Error(s));i.src='art/'+s});
  const[I,P]=await Promise.all([Promise.all(['head.webp','face.webp','bangs.png'].map(img)),fetch('art/pose.bin').then(r=>r.arrayBuffer())]);init(I,P);

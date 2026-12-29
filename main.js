@@ -11,7 +11,7 @@ let lines = 0; const log = (...a) => { if (lines++ > 400) return; try { fs.appen
 let win, setw, askw, gw, tray, drag = null;
 const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, upd: cfg.upd, brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
 const tell = (ch, m) => { for (const w of [win, ch === 'cfg' && setw]) if (w && !w.isDestroyed()) w.webContents.send(ch, m); };
-const look = require('./lookup')({ app, BrowserWindow, screen, clipboard, shell, net, log, cfg: () => cfg, tell, pet: () => win });
+const look = require('./lookup')({ app, BrowserWindow, screen, clipboard, shell, net, nativeImage, log, cfg: () => cfg, tell, pet: () => win });
 app.on('will-quit', () => look.stop());
 
 /* ---------- her window ---------- */
@@ -61,6 +61,13 @@ ipcMain.handle('twnow', async () => { const m = await look.twNow(); tell('cfg', 
 ipcMain.handle('screens', () => screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: '螢幕 ' + (i + 1) + '（' + d.size.width * d.scaleFactor + '×' + d.size.height * d.scaleFactor + '）' })));
 ipcMain.on('settings', settings); ipcMain.on('guide', guide); ipcMain.on('begin', (e, q) => { if (gw) gw.close(); if (q) look.typed('獨角仙').catch(x => log('ask', x.message)); }); ipcMain.on('asking', asking); ipcMain.on('hit', (e, on) => win.setIgnoreMouseEvents(!on, { forward: true }));
 ipcMain.on('ask', (e, q) => { if (askw) askw.close(); if (q) look.typed(q).catch(x => log('ask', x.message)); });
+// a game that runs as administrator keeps the key from ordinary programs; he can choose to start her the same way
+let admin = false; const asAdmin = () => { if (process.platform !== 'win32') return; app.releaseSingleInstanceLock(); const c = require('child_process').spawn(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', 'try { Start-Process -FilePath $env:XC_EXE -Verb RunAs -ErrorAction Stop } catch { exit 1 }'], { windowsHide: true, env: { ...process.env, XC_EXE: process.execPath } }); c.on('error', x => { log('admin', x.message); app.requestSingleInstanceLock(); }); c.on('close', k => { log('admin restart', k === 0 ? 'ok' : 'not allowed'); if (k === 0) app.quit(); else app.requestSingleInstanceLock(); }); };
+const whoami = () => { if (process.platform !== 'win32') return; require('child_process').execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'fltMC.exe'), { windowsHide: true }, x => { admin = !x; log('admin', admin); menu(); }); };
+const adminItem = () => ({ label: admin ? '已經用管理員身分執行' : '遊戲裡按鍵沒反應？用管理員身分重開', enabled: !admin, click: asAdmin });
+ipcMain.on('peek', () => look.peek(full).catch(x => log('peek', x.message)));
+// some games run as administrator, and then Windows does not tell this window where the mouse is; so look for it ourselves
+let mouseAt = ''; setInterval(() => { if (!win || win.isDestroyed() || !win.isVisible() || drag) return; const p = screen.getCursorScreenPoint(), b = win.getBounds(), x = p.x - b.x, y = p.y - b.y, on = x >= 0 && y >= 0 && x < b.width && y < b.height, k = on ? x + ',' + y : ''; if (k === mouseAt) return; mouseAt = k; tell('mouse', on ? [x, y] : null); }, 40);
 ipcMain.on('drag', (e, on) => {
   clearInterval(drag); drag = null; if (!on) { const b = win.getBounds(); cfg.x = b.x; cfg.y = b.y; return save(); }
   const c = screen.getCursorScreenPoint(), b = win.getBounds(), d = dims(); drag = setInterval(() => { const p = screen.getCursorScreenPoint(); win.setBounds({ x: b.x + p.x - c.x, y: b.y + p.y - c.y, ...d }); }, 12);
@@ -77,10 +84,10 @@ async function update() {
 function menu() {
   if (!tray) return; tray.setContextMenu(Menu.buildFromTemplate([
     { label: '查一下…', click: asking }, { label: '心動小鎮：今天的橡木、螢石、天氣', click: () => look.todayOut() }, { label: '星布谷地：現在抓得到什麼', click: () => look.nowOut() }, { label: win.isVisible() ? '先躲起來' : '叫她出來', click: () => { if (win.isVisible()) { win.hide(); tell('shown', false); } else { raise(); tell('shown', true); } menu(); } },
-    { label: '放在最上面', type: 'checkbox', checked: cfg.top, click: i => { cfg.top = i.checked; win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); } }, { label: '設定', click: settings }, { label: '使用教學', click: guide }, { type: 'separator' }, { label: '關閉', click: () => app.quit() }]));
+    { label: '放在最上面', type: 'checkbox', checked: cfg.top, click: i => { cfg.top = i.checked; win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); } }, adminItem(), { label: '設定', click: settings }, { label: '使用教學', click: guide }, { type: 'separator' }, { label: '關閉', click: () => app.quit() }]));
 }
 app.whenReady().then(() => {
-  load(); open(); tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'art', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('小c'); menu(); tray.on('click', () => { raise(); tell('shown', true); menu(); });
+  whoami(); load(); open(); tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'art', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('小c'); menu(); tray.on('click', () => { raise(); tell('shown', true); menu(); });
   scanKey(); setTimeout(() => look.warm(), 5000); if (!cfg.seen) { cfg.seen = 1; save(); setTimeout(guide, 1500); } setTimeout(update, process.env.XC_UPD ? 3000 : 25000); setInterval(update, 864e5); log('start', app.getVersion(), process.platform, process.getSystemVersion());
 });
 app.on('second-instance', () => { raise(); tell('shown', true); }); app.on('window-all-closed', () => app.quit());
