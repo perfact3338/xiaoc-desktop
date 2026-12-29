@@ -1,0 +1,11 @@
+{
+  "name": "xiaoc-desktop",
+  "productName": "xiaoc-desktop",
+  "version": "1.0.0",
+  "description": "小c：會動的桌面角色，附流亡黯道2查價和心動小鎮圖鑑（無語音版）",
+  "main": "main.js",
+  "scripts": { "start": "electron ." },
+  "license": "GPL-3.0-only",
+  "private": true,
+  "devDependencies": { "electron": "33.4.11" }
+}
