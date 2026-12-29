@@ -76,7 +76,7 @@ async function update() {
 }
 function menu() {
   if (!tray) return; tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '查一下…', click: asking }, { label: '星布谷地：現在抓得到什麼', click: () => look.nowOut() }, { label: win.isVisible() ? '先躲起來' : '叫她出來', click: () => { if (win.isVisible()) { win.hide(); tell('shown', false); } else { raise(); tell('shown', true); } menu(); } },
+    { label: '查一下…', click: asking }, { label: '心動小鎮：今天的橡木、螢石、天氣', click: () => look.todayOut() }, { label: '星布谷地：現在抓得到什麼', click: () => look.nowOut() }, { label: win.isVisible() ? '先躲起來' : '叫她出來', click: () => { if (win.isVisible()) { win.hide(); tell('shown', false); } else { raise(); tell('shown', true); } menu(); } },
     { label: '放在最上面', type: 'checkbox', checked: cfg.top, click: i => { cfg.top = i.checked; win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); } }, { label: '設定', click: settings }, { label: '使用教學', click: guide }, { type: 'separator' }, { label: '關閉', click: () => app.quit() }]));
 }
 app.whenReady().then(() => {
