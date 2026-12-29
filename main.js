@@ -1,17 +1,17 @@
 // 小c 桌面版（無語音）：桌面角色＋遊戲查詢。不連任何自架伺服器，不需要金鑰。
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, clipboard, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, clipboard, shell, dialog, net } = require('electron');
 const path = require('path'), fs = require('fs');
 if (!app.requestSingleInstanceLock()) app.quit();
 const data = f => path.join(app.getPath('userData'), f);
-let cfg = { size: 560, top: true, price: true, scanKey: 'F6', brain: '', disp: '', x: null, y: null };
+let cfg = { size: 560, top: true, price: true, scanKey: 'F6', brain: '', realm: 'intl', twLeague: '', disp: '', x: null, y: null };
 const load = () => { try { Object.assign(cfg, JSON.parse(fs.readFileSync(data('config.json'), 'utf8'))); } catch {} };
 const save = () => { try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data('config.json'), JSON.stringify(cfg)); } catch {} };
 // a short record for finding problems: what was looked up and how long it took. It stays on this computer
 let lines = 0; const log = (...a) => { if (lines++ > 400) return; try { fs.appendFileSync(process.env.XC_LOG || data('log.txt'), new Date().toLocaleString('sv') + '  ' + a.join(' ') + '\r\n'); } catch {} };
 let win, setw, askw, tray, drag = null;
-const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, brain: cfg.brain, hasPrice: look.hasPrice() });
+const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
 const tell = (ch, m) => { for (const w of [win, ch === 'cfg' && setw]) if (w && !w.isDestroyed()) w.webContents.send(ch, m); };
-const look = require('./lookup')({ app, BrowserWindow, screen, clipboard, shell, log, cfg: () => cfg, tell, pet: () => win });
+const look = require('./lookup')({ app, BrowserWindow, screen, clipboard, shell, net, log, cfg: () => cfg, tell, pet: () => win });
 app.on('will-quit', () => look.stop());
 
 /* ---------- her window ---------- */
@@ -31,7 +31,7 @@ function open() {
   win.on('minimize', raise); win.webContents.on('render-process-gone', (e, d) => { log('page gone', d.reason); if (d.reason !== 'clean-exit') setTimeout(() => !win.isDestroyed() && win.reload(), 800); });
   win.webContents.on('console-message', (e, l, m) => { if (l >= 2) log('page', String(m).slice(0, 200)); }); setInterval(keepTop, 2000); win.on('closed', () => app.quit());
 }
-function settings() { if (setw) return setw.focus(); setw = new BrowserWindow({ width: 480, height: 770, title: '小c 設定', resizable: false, webPreferences: prefs() }); safe(setw); setw.loadFile('settings.html'); setw.on('closed', () => { setw = null; }); }
+function settings() { if (setw) return setw.focus(); setw = new BrowserWindow({ width: 480, height: 860, title: '小c 設定', resizable: false, webPreferences: prefs() }); safe(setw); setw.loadFile('settings.html'); setw.on('closed', () => { setw = null; }); }
 function asking() {
   if (askw) return askw.focus(); const b = win.getBounds(), a = screen.getDisplayMatching(b).workArea, w = 380, h = 74;
   askw = new BrowserWindow({ width: w, height: h, x: Math.round(Math.min(Math.max(b.x + b.width / 2 - w / 2, a.x + 4), a.x + a.width - w - 4)), y: Math.round(Math.max(a.y + 4, b.y + b.height * .02)), frame: false, transparent: true, resizable: false, skipTaskbar: true, alwaysOnTop: true, title: '查一下', webPreferences: prefs() });
@@ -51,11 +51,12 @@ function scanKey() { if (hot) globalShortcut.unregister(hot); hot = KEYS.include
 ipcMain.handle('cfg', pub);
 ipcMain.handle('set', (e, o) => {
   if (typeof o.size === 'number') cfg.size = Math.max(300, Math.min(1000, o.size)); for (const k of ['top', 'price']) if (typeof o[k] === 'boolean') cfg[k] = o[k];
-  if (typeof o.disp === 'string') cfg.disp = o.disp.slice(0, 40); if (KEYS.includes(o.scanKey)) { cfg.scanKey = o.scanKey; scanKey(); }
+  if (typeof o.disp === 'string') cfg.disp = o.disp.slice(0, 40); if (typeof o.twLeague === 'string') cfg.twLeague = o.twLeague.trim().slice(0, 60); if (['intl', 'tw'].includes(o.realm) && o.realm !== cfg.realm) { cfg.realm = o.realm; Promise.resolve(look.warm()).then(() => tell('cfg', pub())); } if (KEYS.includes(o.scanKey)) { cfg.scanKey = o.scanKey; scanKey(); }
   if (typeof o.size === 'number') { const b = win.getBounds(), d = dims(); win.setBounds({ x: Math.round(b.x + (b.width - d.width) / 2), y: b.y + b.height - d.height, ...d }); const n = win.getBounds(); cfg.x = n.x; cfg.y = n.y; }
   if ('top' in o) win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); menu(); return pub();
 });
 ipcMain.handle('brain', async () => { const r = await dialog.showOpenDialog(setw, { title: '選 poe2brain 資料夾', properties: ['openDirectory'] }); if (!r.canceled) { cfg.brain = r.filePaths[0]; save(); look.warm(); tell('cfg', pub()); } return pub(); });
+ipcMain.handle('twnow', async () => { const m = await look.twNow(); tell('cfg', pub()); return m; });
 ipcMain.handle('screens', () => screen.getAllDisplays().map((d, i) => ({ id: String(d.id), name: '螢幕 ' + (i + 1) + '（' + d.size.width * d.scaleFactor + '×' + d.size.height * d.scaleFactor + '）' })));
 ipcMain.on('settings', settings); ipcMain.on('asking', asking); ipcMain.on('hit', (e, on) => win.setIgnoreMouseEvents(!on, { forward: true }));
 ipcMain.on('ask', (e, q) => { if (askw) askw.close(); if (q) look.typed(q).catch(x => log('ask', x.message)); });

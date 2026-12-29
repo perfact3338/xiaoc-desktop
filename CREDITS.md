@@ -1,7 +1,8 @@
 # 用到的專案和資料
 
 - **Based on poe2brain by lifan-builds (https://github.com/lifan-builds/poe2brain)**，GPL-3.0-only。`lookup/price.py` 呼叫它查行情、查官方交易網；本專案沒有附上它的程式，需要自己安裝。
-- **[Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)**，MIT。`lookup/zh.json.gz` 的繁中名稱、詞綴對照整理自它的資料。
+- **[Exiled Exchange 2](https://github.com/Kvan7/Exiled-Exchange-2)**，MIT。`lookup/zh.json.gz`、`lookup/tw-stats.json.gz` 的繁中名稱、詞綴對照整理自它的資料。
+- **[流亡編年史 PoE2DB](https://poe2db.tw/tw/Economy)** 的台服經濟頁，內容採 CC BY-NC-SA 3.0。程式執行時才由使用者的電腦讀取，本專案沒有附上它的資料。
 - **[Electron](https://www.electronjs.org/)**，MIT。
 - **心動小鎮出沒資料**（`lookup/dex.json`）：由玩家公開整理的資料互相比對後重新整理，主要參考 [心動小鎮 BWIKI](https://wiki.biligame.com/heartopiatw/)、[LUDENS GUIDE](https://guide.ludens.com.tw/heartopia/)、[打寶夥伴](https://1p2pstart.tw/23229.html)、[OSLink](https://www.oslink.io/tw/blog/guide/heartopia-fishing-guide-and-fish-location.html)。
 
