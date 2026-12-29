@@ -15,12 +15,15 @@ function parse(h) {
 /* everything in exalted orbs; the page itself counts in divine, chaos or exalted */
 function settle(rows) {
   const by = Object.fromEntries(rows.map(r => [r.id, r])), x = by.exalted, d = by.divine; if (!x || x.u !== 'divine') throw new Error('no exalted rate'); const div = x.b / x.a, c = by.chaos && by.chaos.u === 'divine' ? by.chaos.b / by.chaos.a : d && d.u === 'chaos' ? d.a / d.b : 0, U = { divine: div, exalted: 1, chaos: c ? div / c : 0 }, T = {};
-  for (const r of rows) { const ex = r.id === 'divine' ? div : r.id === 'exalted' ? 1 : U[r.u] * r.a / r.b; if (ex > 0) T[norm(r.zh)] = { zh: r.zh.replace('抺', '抹').replace('的的', '的'), ex, d7: r.d7, vol: r.vol }; }
+  for (const r of rows) { const ex = r.id === 'divine' ? div : r.id === 'exalted' ? 1 : U[r.u] * r.a / r.b; if (ex > 0) T[norm(r.zh)] = { zh: r.zh.replace('抺', '抹').replace('的的', '的'), ex, u: r.u, r: r.a / r.b, d7: r.d7, vol: r.vol }; }
   return { div, T };
 }
 const amount = x => x >= 20 ? Math.round(x).toLocaleString('en-US') : x >= .95 ? String(+x.toFixed(1)) : x.toFixed(2);
 const money = (ex, div) => ex == null ? '' : div && ex >= div * .95 ? amount(ex / div) + ' 神聖石' : ex >= .1 ? amount(ex) + ' 崇高石' : '不到 0.1 崇高石';
 const thin = e => e.vol < 10;
+/* the price in the orb the page counts in; turned into another orb it is only roughly right */
+const UNIT = { divine: '神聖石', exalted: '崇高石', chaos: '混沌石' }, fine = x => x >= 100 ? Math.round(x).toLocaleString('en-US') : x >= 1 ? String(+x.toFixed(x >= 20 ? 1 : 2)) : x.toFixed(2);
+const own = (e, n = 1) => e.zh === '神聖石' || e.zh === '崇高石' || !UNIT[e.u] || !(e.r * n >= .1) ? '' : fine(e.r * n) + ' ' + UNIT[e.u];
 
 /* ---------- gear: the conditions for the trade site ---------- */
 const NUM = /[+-]?\d[\d,]*(?:\.\d+)?/g, loose = k => [...k.replace(/全部|所有/g, '全').replace(/–/g, '-').replace(/[+#點的值]/g, '')].sort().join('');
@@ -45,21 +48,21 @@ function gear(text, league) {
 const SHORT = { 神聖: '神聖石', 崇高: '崇高石', 混沌: '混沌石', 魔鏡: '卡蘭德的魔鏡', 鏡子: '卡蘭德的魔鏡' };
 const count = (a, b) => { const m = /(\d{1,5})(?:[xX×*✕]|個|顆|張)?$/.exec(a) || /^\(?[xX×*✕](\d{1,5})/.exec(b); return m ? Math.max(1, +m[1]) : 1; };
 module.exports = ({ file, get, log = () => {}, league = () => '', now = Date.now, gap = 300, pieces }) => {
-  let S = null, busy = null, tried = 0, why = ''; try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); if (o.v === 1 && o.T && o.div > 0) S = o; } catch {}
+  let S = null, busy = null, tried = 0, why = ''; try { const o = JSON.parse(fs.readFileSync(file, 'utf8')); if (o.v === 2 && o.T && o.div > 0) S = o; } catch {}
   const age = () => S ? now() - S.at : Infinity;
   const refresh = () => busy || (busy = (async () => {
     tried = now(); const t0 = now(); try { const all = []; let n = 0; for (const p of PAGES) { try { const r = parse(await get(SITE + p)); if (r.length) n++; all.push(...r); if (p === 'Currency' && !r.length) throw new Error('page changed'); } catch (x) { if (p === 'Currency') throw x; log('tw page', p, x.message); } await new Promise(ok => setTimeout(ok, gap)); }
-      const { div, T } = settle(all); if (S) for (const [k, e] of Object.entries(S.T)) if (!T[k] && n < PAGES.length) T[k] = e; S = { v: 1, at: now(), div, T }; why = ''; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(S)); log('tw prices', Object.keys(T).length, 'pages ' + n, ((now() - t0) / 1000).toFixed(1) + 's');
+      const { div, T } = settle(all); if (S) for (const [k, e] of Object.entries(S.T)) if (!T[k] && n < PAGES.length) T[k] = e; S = { v: 2, at: now(), div, T }; why = ''; fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(S)); log('tw prices', Object.keys(T).length, 'pages ' + n, ((now() - t0) / 1000).toFixed(1) + 's');
     } catch (x) { why = x.message; log('tw prices failed', x.message); } finally { busy = null; } return !why; })());
   // old prices are shown at once and renewed behind; only a first look waits
   const ready = async () => { if (age() > FRESH && now() - tried > 60e3) refresh(); if (!S && busy) await busy; return !!S; };
   const stamp = () => { const m = Math.round(age() / 60e3); return '台服行情（流亡編年史），' + (m < 1 ? '剛更新' : m < 60 ? m + ' 分鐘前' : m < 2880 ? Math.round(m / 60) + ' 小時前' : Math.round(m / 1440) + ' 天前') + (busy ? '，更新中' : ''); };
-  const line = (e, n) => ({ zh: e.zh, n, ex: e.ex * n, t: (thin(e) ? '? ' : '') + money(e.ex * n, e.zh === '神聖石' && n === 1 ? 0 : S.div), thin: thin(e) });
+  const line = (e, n) => ({ zh: e.zh, n, ex: e.ex * n, t: (thin(e) ? '? ' : '') + (own(e, n) || money(e.ex * n, e.zh === '神聖石' && n === 1 ? 0 : S.div)), thin: thin(e) });
   const near = z => { const K = Object.keys(S.T), n = z.length, C = K.filter(k => k.length === n).map(k => [[...k].filter((c, i) => c !== z[i]).length, k]).sort((a, b) => a[0] - b[0]), s = n > 2 ? K.filter(k => k.length === n + 1 && [...k].some((_, i) => k.slice(0, i) + k.slice(i + 1) === z)) : []; if (s.length === 1) return s[0]; return n < 3 || !C.length || C[0][0] > (n < 5 ? 1 : 2) || C.length > 1 && C[1][0] === C[0][0] ? null : C[0][1]; };
   const bad = () => ({ ok: false, why: 'tw down' });
   async function item(text) {
     const L = text.normalize('NFC').split(/\r?\n/).map(l => l.trim()), top = L.slice(0, Math.max(3, L.findIndex(l => /^-{6,}/.test(l)))).filter(l => l && !/^(物\s*品|稀\s*有)/.test(l) && !l.includes('無法使用')), z = norm(top[0] || ''), lv = /(?:^|\n)\s*等級\s*[:：]\s*(\d+)/.exec(text), currency = /稀\s*有\s*度\s*[:：]\s*(通貨|寶石)/.test(text);
-    const ok = await ready(), e = ok && (S.T[z] || lv && S.T[z + '(等級' + lv[1] + ')']); if (e) { const m = /堆疊數量\s*[:：]\s*([\d,]+)/.exec(text), n = m ? num(m[1]) : 1, r = { ok: true, kind: 'item', zh: e.zh, rate: money(e.ex, e.zh === '神聖石' ? 0 : S.div), ex: e.ex, d7: e.d7, div: S.div, bad: [], thin: thin(e), stamp: stamp() }; if (n > 1) r.stack = [n, money(e.ex * n, S.div)]; return r; }
+    const ok = await ready(), e = ok && (S.T[z] || lv && S.T[z + '(等級' + lv[1] + ')']); if (e) { const m = /堆疊數量\s*[:：]\s*([\d,]+)/.exec(text), n = m ? num(m[1]) : 1, r = { ok: true, kind: 'item', zh: e.zh, rate: (own(e) || e.u) && e.r < .5 && UNIT[e.u] && e.zh !== '崇高石' ? '1 ' + UNIT[e.u] + '換 ' + fine(1 / e.r) + ' 個' : own(e) || money(e.ex, e.zh === '神聖石' ? 0 : S.div), about: UNIT[e.u] && !/^(神聖石|崇高石)$/.test(e.zh) && (e.r < .5 || UNIT[e.u] !== money(e.ex, S.div).split(' ').at(-1)) ? money(e.ex, S.div) : '', ex: e.ex, d7: e.d7, div: S.div, bad: [], thin: thin(e), stamp: stamp() }; if (n > 1) r.stack = [n, own(e, n) || money(e.ex * n, S.div)]; return r; }
     const g = currency ? null : gear(text, league()); if (g) return { ok: true, kind: 'twgear', ...g }; return ok ? { ok: false, why: 'no rate', zh: top[0] } : bad();
   }
   async function ask(q) {

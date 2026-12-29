@@ -22,6 +22,7 @@ module.exports = ({ app, BrowserWindow, screen, clipboard, shell, net, nativeIma
   };
   const call = (o, ms) => new Promise(ok => { if (!start()) return ok({ ok: false, why: 'none' }); const id = ++seq, T = setTimeout(() => { if (wait.delete(id)) ok({ ok: false, why: 'slow' }); }, ms); wait.set(id, r => { clearTimeout(T); ok(r); }); py.stdin.write(JSON.stringify({ ...o, id }) + '\n'); });
   const foot = r => r.stamp ? [...(r.list.some(g => g.thin) ? [['「?」是今天成交很少，價格不準', 1]] : []), [r.stamp, 1]] : [];
+  const more = r => [...(r.also && r.also.length ? [[(r.stack ? '一個也可以換 ' : '也可以換 ') + r.also.join('、')]] : []), ...(r.about ? [['換算大約 ' + r.about + '，換算會有誤差', 1]] : []), ...(r.warn || []).map(w => [w])];
   const wk = r => r.d7 == null || Math.abs(r.d7) < 3 ? '' : '這週' + (r.d7 > 0 ? '漲 ' : '跌 ') + Math.abs(r.d7).toFixed(0) + '%';
 
   /* ---------- the card ---------- */
@@ -41,7 +42,7 @@ module.exports = ({ app, BrowserWindow, screen, clipboard, shell, net, nativeIma
   const face = r => {
     if (r.ok && r.kind === 'twgear') return { title: r.zh, sub: r.base === r.zh ? '' : r.base, big: '到台服交易網看價格', weak: true, lines: [[r.uni ? '會用名稱幫你搜尋' : '幫你帶入 ' + r.used + ' 條詞綴，數值抓 85% 以上'], ...(r.miss.length ? [[r.miss.length + ' 條沒帶到：' + r.miss[0] + (r.miss.length > 1 ? ' 等' : ''), 1]] : []), ['要先在瀏覽器登入台服帳號', 1]], url: r.url, link: '打開台服交易網搜尋' };
     if (!r.ok) return { title: r.zh || '查價', big: WHY(r), weak: true, lines: [] }; const L = [];
-    if (r.rate && !('total' in r)) { if (r.stack) L.push(['這疊 ' + r.stack[0] + ' 個，共 ' + r.stack[1]]); if (wk(r)) L.push([wk(r)]); if (r.thin) L.push(['今天成交很少，價格不準']); if (r.stamp) L.push([r.stamp, 1]); if (r.limit) L.push(['交易網在休息，先給你行情價', 1]); return { title: r.zh, big: r.rate, lines: L }; }
+    if (r.rate && !('total' in r)) { if (r.stack) L.push(['這疊 ' + r.stack[0] + ' 個，共 ' + r.stack[1]]); L.push(...more(r)); if (wk(r)) L.push([wk(r)]); if (r.thin) L.push(['今天成交很少，價格不準']); if (r.stamp) L.push([r.stamp, 1]); if (r.limit) L.push(['交易網在休息，先給你行情價', 1]); return { title: r.zh, big: r.rate, lines: L }; }
     if (r.rate) L.push(['一般行情 ' + r.rate + (wk(r) ? '，' + wk(r) : '')]);
     if (!r.total || !r.asks.length) return { title: r.zh, sub: r.base === r.zh ? '' : r.base, big: r.rate || '交易網上沒有類似的', weak: !r.rate, lines: r.rate ? [['交易網上沒有類似的在賣', 1]] : [], url: r.url };
     L.push(['最便宜：' + r.asks.slice(0, 4).join('、')]); L.push([(r.total >= 10000 ? '一萬筆以上' : r.total + ' 筆') + '類似的在賣' + (r.exact ? '' : '，只比對到主要詞綴'), 1]); if (r.bad.length) L.push([r.bad.length + ' 條詞綴沒算進去：' + r.bad[0] + (r.bad.length > 1 ? ' 等' : ''), 1]);
@@ -77,7 +78,7 @@ module.exports = ({ app, BrowserWindow, screen, clipboard, shell, net, nativeIma
   const typed = async q => { q = String(q || '').trim().slice(0, 200); if (!q) return; const n = ++turn, y0 = daily.ask(q, true), h0 = !y0 && heart.ask(q, true), x0 = h0 || petit.ask(q, true), x = x0 || dex.ask(q); if (y0) { log('ask daily', y0.kind); return show(daily.face(y0), 25000); } if (h0) { log('ask heart', h0.kind); return show(heart.face(h0), 20000); } if (x0) { log('ask petit', x0.kind); return show(petit.face(x0), 20000); } if (x) { log('ask dex', x.kind); return show(dexFace({ ...x, typed: true }), 20000); }
     if (!cfg().price || !can()) return show({ title: q, big: cfg().price ? WHY({ why: 'none' }) : '查價器關著', weak: true, lines: [['心動小鎮、星布谷地的東西可以直接打名字查', 1]] }, 8000);
     tell('price', { on: true }); show({ title: '查價中…', big: '等我一下', weak: true, lines: [] }, 30000); const r = await op({ op: 'ask', q }, 25000); if (n !== turn) return; tell('price', { on: false, ok: r.ok }); log('ask price', r.ok ? r.list.length : r.why);
-    show(r.ok ? { title: '市場行情', big: '', rows: r.list.slice(0, 9).map(g => [(g.n > 1 ? g.n + 'x ' : '') + g.zh, g.all || g.t]), lines: [...(r.div ? [['1 神聖石＝' + Math.round(r.div) + ' 崇高石', 1]] : []), ...(r.miss.length ? [['沒有行情：' + r.miss.join('、'), 1]] : []), ...foot(r)] } : { title: q, big: r.why === 'no names' ? '沒看到認得的名稱' : WHY(r), weak: true, lines: [] }, r.ok ? 16000 : 7000); };
+    show(r.ok ? { title: '市場行情', big: '', rows: r.list.slice(0, 9).map(g => [(g.n > 1 ? g.n + 'x ' : '') + g.zh, g.all || g.t]), lines: [...(r.list.length === 1 ? more(r.list[0]) : []), ...(r.div ? [['1 神聖石＝' + Math.round(r.div) + ' 崇高石', 1]] : []), ...(r.miss.length ? [['沒有行情：' + r.miss.join('、'), 1]] : []), ...foot(r)] } : { title: q, big: r.why === 'no names' ? '沒看到認得的名稱' : WHY(r), weak: true, lines: [] }, r.ok ? 16000 : 7000); };
   return { isItem, scan, peek, notice: (o, ms) => show(o, ms || 20000).catch(x => log('card', x.message)), todayOut: () => { ++turn; return show(daily.face(daily.today()), 25000).catch(x => log('card', x.message)); }, nowOut: () => { ++turn; return show(petit.face(petit.now()), 25000).catch(x => log('card', x.message)); }, warm: () => { reader(); return isTw() ? market.warm() : start(); }, twState: () => market.state(), twNow: () => market.force(), stop: () => { if (py) { died = 9; try { py.kill(); } catch {} } if (ps) try { ps.kill(); } catch {} },
     typed, hasPrice: () => !!cmd() };
 };

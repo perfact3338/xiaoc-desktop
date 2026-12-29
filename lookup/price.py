@@ -88,6 +88,48 @@ def quote(ref):
     for e in s.entries_by_id.values():
         if e.name.casefold() == ref.casefold() and e.quote is not None: return e.quote
     q = E.get_price(ref, league=LEAGUE); return q if q is not None and q.name.casefold() == ref.casefold() else None
+UNIT = {'divine': '神聖石', 'exalted': '崇高石', 'chaos': '混沌石'}
+def deals(ref):
+    """what it really changed hands for today, against each of the three orbs. Turning a price in chaos into exalted runs 10 to 40 percent high"""
+    from poe2brain.mcp import common
+    from poe2brain.trade.economy_sources import POENINJA_EXCHANGE_TYPES as TY
+    from concurrent.futures import ThreadPoolExecutor
+    E = common.get_economy_service(); k = ref.casefold(); now = time.time()
+    with deals.lock:
+        if not deals.where or k not in deals.where and now - deals.at > 1800:
+            def one(t):
+                try: return t, E.get_exchange_overview(t, league=LEAGUE)
+                except Exception: return t, {}
+            with ThreadPoolExecutor(5) as P: W = {str(i.get('name', '')).casefold(): (t, i['detailsId']) for t, j in P.map(one, TY) for i in j.get('items') or [] if i.get('detailsId')}
+            deals.at = now; deals.where = W or deals.where
+    if k not in deals.where: return None
+    t, i = deals.where[k]
+    try: j = E._cached_get(E._ninja_url('/economy/exchange/current/details'), params={'league': LEAGUE, 'type': t, 'id': i})
+    except Exception as x: print('deals', type(x).__name__, str(x)[:80]); return None
+    c = (j.get('core') or {}).get('rates') or {}; to = {'exalted': 1.0, 'divine': float(c.get('exalted') or 0), 'chaos': float(c.get('exalted') or 0) / float(c['chaos']) if c.get('chaos') else 0}; out = {}
+    for p in j.get('pairs') or []:
+        if p.get('id') in UNIT and (p.get('rate') or 0) > 0:
+            h = [x['rate'] for x in p.get('history') or [] if (x.get('rate') or 0) > 0][:2]; out[p['id']] = dict(r=float(p['rate']), v=float(p.get('volumePrimaryValue') or 0), day=(h[0] / h[1] - 1) * 100 if len(h) == 2 else None, ex=float(p['rate']) * to[p['id']])
+    return out or None
+deals.where, deals.at, deals.lock = {}, 0, threading.Lock()
+def amt(x): return f'{x:,.0f}' if x >= 100 else f'{x:.1f}'.rstrip('0').rstrip('.') if x >= 20 else f'{x:.2f}'.rstrip('0').rstrip('.') if x >= 1 else f'{x:.2f}'
+def real(ref, n=1):
+    """the price in the orb people use for it: t text, ex for sorting, also the other two, warn what to be careful about"""
+    if ref in ('Divine Orb', 'Exalted Orb'): return None
+    try: P = deals(ref)
+    except Exception as x: print('real', type(x).__name__, str(x)[:80]); return None
+    if not P: return None
+    top = max(p['v'] for p in P.values()); big = 'divine' if 'divine' in P and P['divine']['r'] * n >= .95 else 'exalted'
+    u = big if big in P and (P[big]['v'] >= 3 or P[big]['v'] >= top * .2) else max(P, key=lambda k: P[k]['v']); p = P[u]; warn = []
+    if p['r'] * n < .1: return None if 'exalted' not in P or u == 'exalted' and p['r'] * n < .01 else dict(t='不到 0.1 ' + UNIT[u], ex=p['ex'], also=[], warn=[])
+    if p['day'] is not None and abs(p['day']) >= 20: warn.append(f"今天{'漲' if p['day'] > 0 else '跌'} {abs(p['day']):.0f}%，變動很大，以遊戲裡的市場比率為準")
+    if sum(x['v'] for x in P.values()) < 10: warn.append('成交很少，價格不準')
+    return dict(t=amt(p['r'] * n) + ' ' + UNIT[u], ex=p['ex'], also=[amt(P[k]['r'] * n) + ' ' + UNIT[k] for k in ('exalted', 'chaos', 'divine') if k != u and k in P and P[k]['r'] * n >= .1 and (P[k]['v'] >= 3 or P[k]['v'] >= top * .2)], warn=warn)
+def reals(L, k=6):
+    """the first few of a list, looked up side by side; what is slow keeps its converted price"""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    X = ThreadPoolExecutor(3); F = [(g, X.submit(real, g['ref'], g['n'])) for g in L[:k]]; wait([f for _, f in F], timeout=6); X.shutdown(wait=False, cancel_futures=True)
+    return [(g, f.result()) for g, f in F if f.done() and not f.cancelled() and f.result()]
 SHORT = {'神聖': '神聖石', '崇高': '崇高石', '混沌': '混沌石', '魔鏡': '卡蘭德的魔鏡', '鏡子': '卡蘭德的魔鏡'}
 BEFORE = re.compile(r'(\d{1,5})(?:[xX×*✕]|個|顆|張)?$'); AFTER = re.compile(r'^[(（]?[xX×*✕](\d{1,5})')
 def count(a, b):
@@ -140,7 +182,8 @@ def scan(lines):
             a, b = m[1], m[3]
         n = count(a, b); got[(hit, n)] = T[hit]
     if not got: return dict(ok=False, why='nothing', segs=len(seg), un=un[:8])
-    div = rates(); L = [dict(zh=z, n=n, ex=q.exalted * n, t=money(q.exalted * n, 0 if z == '神聖石' and n == 1 else div), one=money(q.exalted, 0 if z == '神聖石' else div)) for (z, n), q in got.items()]; L.sort(key=lambda g: -g['ex'])
+    div = rates(); L = [dict(zh=z, n=n, ref=q.name, ex=q.exalted * n, t=money(q.exalted * n, 0 if z == '神聖石' and n == 1 else div), one=money(q.exalted, 0 if z == '神聖石' else div)) for (z, n), q in got.items()]; L.sort(key=lambda g: -g['ex'])
+    for g, x in reals(L): g.update(t=x['t'], ex=x['ex'] * g['n'], real=1)
     return dict(ok=True, kind='scan', list=L[:24], segs=len(seg), un=un[:8], div=div)
 def ask(q):
     """every name in the question that has a going rate"""
@@ -155,12 +198,13 @@ def ask(q):
             if V: miss.append(z)
             continue
         c = next((c for c in (quote(v[0]) for v in gear) if c), None)
-        if c: got.append(dict(zh=z, n=count(t[:p], t[p + len(n):]), ex=c.exalted, d7=c.change_7d_pct, p=p))
+        if c: got.append(dict(zh=z, ref=c.name, n=count(t[:p], t[p + len(n):]), ex=c.exalted, d7=c.change_7d_pct, p=p))
         else: miss.append(z)
     if not got: return dict(ok=False, why='no names', miss=miss[:8])
     div = rates(); got.sort(key=lambda g: -g['ex'])
     for g in got: g['t'] = money(g['ex'], div); g['all'] = money(g['ex'] * g['n'], div) if g['n'] > 1 else ''
     got.sort(key=lambda g: -g['ex'] * g['n'])
+    for g, x in reals([dict(g, n=1, g=g) for g in got]): g['g'].update(t=x['t'], ex=x['ex'], also=x['also'], warn=x['warn'], all=(real(g['ref'], g['g']['n']) or x)['t'] if g['g']['n'] > 1 else '')
     unit = [g for g in got if g['zh'] in ('神聖石', '崇高石')]
     if len(got) > len(unit) and len(unit) and not re.search(r'神聖.{0,6}(多少|價|換|比)', t): got = [g for g in got if g not in unit]   # "值多少神聖" is a unit
     for g in got:
@@ -176,6 +220,10 @@ def item(text):
         if q:
             r.update(rate=money(q.exalted, 0 if info['ref'] == 'Divine Orb' else div), ex=q.exalted, d7=q.change_7d_pct); m = re.search(r'Stack Size:\s*([\d,]+)', en); n = int(m[1].replace(',', '')) if m else 1
             if n > 1: r['stack'] = [n, money(q.exalted * n, div)]
+            x = None if info.get('uz') else next((v for _, v in reals([dict(ref=info['ref'], n=1)])), None)
+            if x:
+                r.update(rate=x['t'], ex=x['ex'], also=x['also'], warn=x['warn'])
+                if n > 1: r['stack'] = [n, (real(info['ref'], n) or x)['t']]
             if not info.get('uz'): return r
         elif not info.get('uz') and info['cat'] in PRICED: return dict(ok=False, why='no rate', zh=info['zh'])
     if info['rarity'] == 'Normal' and not info['unid'] and 'Item Level' not in en: return dict(ok=False, why='plain')
