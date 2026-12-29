@@ -26,14 +26,14 @@ module.exports = ({ app, BrowserWindow, screen, clipboard, shell, net, nativeIma
   const wk = r => r.d7 == null || Math.abs(r.d7) < 3 ? '' : '這週' + (r.d7 > 0 ? '漲 ' : '跌 ') + Math.abs(r.d7).toFixed(0) + '%';
 
   /* ---------- the card ---------- */
-  let card = null, hideT = 0, url = '', loaded = null;
+  let card = null, hideT = 0, url = '', act = null, loaded = null;
   const place = h => { const w = 330, p = pet(), b = p && p.isVisible() ? p.getBounds() : null, a = (b ? screen.getDisplayMatching(b) : screen.getDisplayNearestPoint(screen.getCursorScreenPoint())).workArea; let x, y;
     if (b) { const m = b.x + b.width / 2; x = m > a.x + a.width / 2 ? b.x + b.width * .22 - w : b.x + b.width * .78; y = b.y + b.height * .2; } else { x = a.x + a.width - w - 24; y = a.y + a.height * .25; }
     return { x: Math.round(Math.min(Math.max(x, a.x + 4), a.x + a.width - w - 4)), y: Math.round(Math.min(Math.max(y, a.y + 4), a.y + a.height - h - 4)), width: w, height: h }; };
   const show = async (o, ms) => {
     if (!card || card.isDestroyed()) { card = new BrowserWindow({ width: 330, height: 160, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, fullscreenable: false, webPreferences: { sandbox: true } });
-      card.webContents.on('will-navigate', (e, u) => { e.preventDefault(); if (u === 'xc:trade' && /^https:\/\/((www\.)?pathofexile\.com|pathofexile\.tw)\/trade2\/|^https:\/\/github\.com\/perfact3338\/xiaoc-desktop\//.test(url)) shell.openExternal(url); if (u.startsWith('xc:')) card.hide(); }); card.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); loaded = card.loadFile(path.join(__dirname, 'card.html')); }
-    await loaded; url = o.url || ''; const h = await card.webContents.executeJavaScript('show(' + JSON.stringify(o) + ')'); card.setBounds(place(h)); card.setAlwaysOnTop(true, 'screen-saver'); card.showInactive(); clearTimeout(hideT); hideT = setTimeout(() => card && !card.isDestroyed() && card.hide(), ms); };
+      card.webContents.on('will-navigate', (e, u) => { e.preventDefault(); if (u === 'xc:trade' && /^https:\/\/((www\.)?pathofexile\.com|pathofexile\.tw)\/trade2\/|^https:\/\/github\.com\/perfact3338\/xiaoc-desktop\//.test(url)) shell.openExternal(url); if (u === 'xc:act' && act) { const f = act; act = null; return f(); } if (u.startsWith('xc:')) card.hide(); }); card.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); loaded = card.loadFile(path.join(__dirname, 'card.html')); }
+    await loaded; url = o.url || ''; act = typeof o.act === 'function' ? o.act : null; if (act) o = { ...o, act: 1 }; const h = await card.webContents.executeJavaScript('show(' + JSON.stringify(o) + ')'); card.setBounds(place(h)); card.setAlwaysOnTop(true, 'screen-saver'); card.showInactive(); clearTimeout(hideT); hideT = setTimeout(() => card && !card.isDestroyed() && card.hide(), ms); };
   const WHY = r => ({ limit: '交易網要我們休息一下，' + (r.wait > 90 ? Math.ceil(r.wait / 60) + ' 分鐘' : (r.wait || 60) + ' 秒') + '後再查', verify: '交易網要先驗證，等等再試', 'no rate': '目前沒有這個的行情', 'tw down': '抓不到台服行情，等一下再試', plain: '這個沒什麼好查的', none: '還沒裝 poe2brain，查不了價', slow: '查太久了，先不查了', stopped: '查價工具關掉了，再按一次 Ctrl+C' }[r.why] || (/unknown item|not an item/.test(r.why) ? '這件我認不出來' : '這次沒查到，再試一次'));
   // 心動小鎮: where, when, what weather
   const row = o => [o.place, 0], tail = o => [o.lv ? (o.k === '魚' ? '釣魚' : o.k === '蟲' ? '捕蟲' : '觀鳥') + ' ' + o.lv + ' 級' : '', o.g ? '一星賣 ' + o.g : ''].filter(Boolean).join('，');
