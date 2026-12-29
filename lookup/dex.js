@@ -4,7 +4,7 @@ const W = { s: '晴天', r: '雨天', b: '彩虹' }, SPAN = { APEN: '全天', N:
 const sq = t => t.replace(/\s+/g, '').replace('靈像', '靈橡').replace('紫光沙灘', '紫光海灘').replace('跳跳臺', '跳跳台');
 const PLACES = [...new Set(D.flatMap(o => o.loc.split('/').flatMap(x => x.split('-'))).filter(Boolean))].sort((a, b) => b.length - a.length);
 const PARENT = D.flatMap(o => o.loc.split('/')).filter(x => x.includes('-')).map(x => x.split('-'));
-const info = o => ({ n: o.n, k: o.k, place: o.loc.replaceAll('-', '的').replaceAll('/', '、') || '地點還沒查到', time: SPAN[o.t], sky: o.w.length === 3 ? '什麼天氣都可以' : [...o.w].map(c => W[c]).join('、'), lv: o.lv, g: o.g, note: o.note, q: o.q });
+const info = o => ({ n: o.n, k: o.k, place: o.loc.replaceAll('-', '的').replaceAll('/', '、') || (o.s && o.s !== '海貝' ? '活動限定，地點沒資料' : '地點還沒查到'), time: SPAN[o.t], sky: o.w.length === 3 ? '什麼天氣都可以' : [...o.w].map(c => W[c]).join('、'), lv: o.lv, g: o.g, note: o.note, q: o.q, s: o.s || '' });
 const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) n++; return n; };
 function near(z) {
   if (BY.has(z)) return z; const n = z.length; if (n < 3) return null;
@@ -25,7 +25,7 @@ function guess(t, { seen = [], limit = 8, now = false } = {}) {
   const top = Math.max(...C.map(c => c[0])); let L = C.filter(c => c[0] === top).map(c => c[1]);
   const has = (v, all) => [...v].every(c => all.includes(c)), lv = t.match(/(?:等級|lv\.?)[:：]?(\d{1,2})|(\d{1,2})級/i), sky = [['s', /晴/], ['r', /雨天|下雨/], ['b', /彩虹/]].filter(x => x[1].test(t)).map(x => x[0]).join(''), tm = times(t);
   for (const [name, v, ok] of [['時段', tm, o => now ? has(tm, o.t) : o.t === tm], ['天氣', sky, o => now ? has(sky, o.w) : o.w === sky], ['等級', lv, o => o.lv === +(lv[1] || lv[2])]]) { if (!v) continue; const K = L.filter(ok); if (K.length) { L = K; used.push(name); } }
-  return { ok: true, kind: 'guess', places: P, list: L.sort((a, b) => a.lv - b.lv).slice(0, limit).map(info), used };
+  return { ok: true, kind: 'guess', places: P, list: L.sort((a, b) => !!a.s - !!b.s || a.lv - b.lv).slice(0, limit).map(info), used };
 }
 /* words the reader found, put back on their rows and cut into columns: [text, x, y, height] */
 function pieces(lines) {
