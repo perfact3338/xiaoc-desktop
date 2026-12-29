@@ -1,17 +1,18 @@
 // 小c 桌面版（無語音）：桌面角色＋遊戲查詢。不連任何自架伺服器，不需要金鑰。
-const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, clipboard, shell, dialog, net } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShortcut, desktopCapturer, clipboard, shell, dialog, net, session, WebContentsView } = require('electron');
 const path = require('path'), fs = require('fs');
 if (!app.requestSingleInstanceLock()) app.quit();
 const data = f => path.join(app.getPath('userData'), f);
-let cfg = { size: 560, top: true, price: true, scanKey: 'F6', brain: '', realm: 'intl', twLeague: '', disp: '', upd: true, auto: false, seen: 0, x: null, y: null };
+let cfg = { size: 560, top: true, price: true, scanKey: 'F6', brain: '', realm: 'intl', twLeague: '', disp: '', upd: true, auto: false, twIn: false, twKeep: false, seen: 0, x: null, y: null };
 const load = () => { try { Object.assign(cfg, JSON.parse(fs.readFileSync(data('config.json'), 'utf8'))); } catch {} };
 const save = () => { try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data('config.json'), JSON.stringify(cfg)); } catch {} };
 // a short record for finding problems: what was looked up and how long it took. It stays on this computer
 let lines = 0; const log = (...a) => { if (lines++ > 400) return; try { fs.appendFileSync(process.env.XC_LOG || data('log.txt'), new Date().toLocaleString('sv') + '  ' + a.join(' ') + '\r\n'); } catch {} };
 let win, setw, askw, gw, tray, drag = null;
-const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, upd: cfg.upd, auto: cfg.auto, upText: upText || '現在是 ' + app.getVersion(), brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
+const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, upd: cfg.upd, auto: cfg.auto, twIn: cfg.twIn, twKeep: cfg.twKeep, upText: upText || '現在是 ' + app.getVersion(), brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
 const tell = (ch, m) => { for (const w of [win, ch === 'cfg' && setw]) if (w && !w.isDestroyed()) w.webContents.send(ch, m); };
-const look = require('./lookup')({ app, BrowserWindow, screen, clipboard, shell, net, nativeImage, log, cfg: () => cfg, tell, pet: () => win });
+const market = require('./market.js')({ BrowserWindow, WebContentsView, session, shell, log, keep: () => cfg.twKeep });
+const look = require('./lookup')({ site: market, app, BrowserWindow, screen, clipboard, shell, net, nativeImage, log, cfg: () => cfg, tell, pet: () => win });
 app.on('will-quit', () => look.stop());
 
 /* ---------- her window ---------- */
@@ -51,7 +52,7 @@ function scanKey() { if (hot) globalShortcut.unregister(hot); hot = KEYS.include
 
 ipcMain.handle('cfg', pub);
 ipcMain.handle('set', (e, o) => {
-  if (typeof o.size === 'number') cfg.size = Math.max(300, Math.min(1000, o.size)); for (const k of ['top', 'price', 'upd', 'auto']) if (typeof o[k] === 'boolean') cfg[k] = o[k];
+  if (typeof o.size === 'number') cfg.size = Math.max(300, Math.min(1000, o.size)); for (const k of ['top', 'price', 'upd', 'auto', 'twIn', 'twKeep']) if (typeof o[k] === 'boolean') cfg[k] = o[k]; if (o.twKeep === false) market.clear().catch(() => {});
   if (typeof o.disp === 'string') cfg.disp = o.disp.slice(0, 40); if (typeof o.twLeague === 'string') cfg.twLeague = o.twLeague.trim().slice(0, 60); if (['intl', 'tw'].includes(o.realm) && o.realm !== cfg.realm) { cfg.realm = o.realm; Promise.resolve(look.warm()).then(() => tell('cfg', pub())); } if (KEYS.includes(o.scanKey)) { cfg.scanKey = o.scanKey; scanKey(); }
   if (typeof o.size === 'number') { const b = win.getBounds(), d = dims(); win.setBounds({ x: Math.round(b.x + (b.width - d.width) / 2), y: b.y + b.height - d.height, ...d }); const n = win.getBounds(); cfg.x = n.x; cfg.y = n.y; }
   if ('top' in o) win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); menu(); return pub();
@@ -99,6 +100,7 @@ async function update(asked) {
     look.notice({ title: '小c 有新版', big: v, sub: '你現在是 ' + have, lines: [[p.files.length + ' 個檔案，' + kb(p.size) + '，更新完會自己重開，設定會留著'], ...(asked ? [] : [['不想看到這個，可以在設定關掉', 1]])], act: () => take(v, m, p.files), link: '更新' }, 30000);
   } catch (x) { log('update', x.message.slice(0, 80)); if (asked) say('問不到，等一下再試'); }
 }
+ipcMain.handle('twclear', () => market.clear().then(() => true, () => false));
 ipcMain.handle('check', async () => { await update(true); return pub(); });
 /* she came up all right: keep this version, and say so once */
 let settled = false, up2 = false; app.on('before-quit', () => { if (up2 && !settled) up.fine(PL); }); const settle = () => { if (settled) return; settled = true; const d = up.fine(PL); if (d) { log('update', 'fine', d.to); look.notice({ title: '小c 更新好了', big: d.to, lines: [['原本是 ' + d.from + '，設定都還在']] }, 12000); } };
@@ -108,6 +110,7 @@ function menu() {
     { label: '放在最上面', type: 'checkbox', checked: cfg.top, click: i => { cfg.top = i.checked; win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); } }, adminItem(), { label: '檢查更新', click: () => { settings(); update(true); } }, { label: '設定', click: settings }, { label: '使用教學', click: guide }, { type: 'separator' }, { label: '關閉', click: () => app.quit() }]));
 }
 app.whenReady().then(() => {
+  session.defaultSession.setSpellCheckerEnabled(false);
   whoami(); load(); open(); tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'art', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('小c'); menu(); tray.on('click', () => { raise(); tell('shown', true); menu(); });
   scanKey(); setTimeout(() => look.warm(), 5000); if (!cfg.seen) { cfg.seen = 1; save(); setTimeout(guide, 1500); } setTimeout(() => update(), process.env.XC_UPD ? 3000 : 25000); setInterval(() => update(), 864e5); win.webContents.once('did-finish-load', () => { up2 = true; setTimeout(settle, 5000); }); log('start', app.getVersion(), process.platform, process.getSystemVersion());
 });
