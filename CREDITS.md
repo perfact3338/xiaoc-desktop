@@ -5,7 +5,7 @@
 - **[流亡編年史 PoE2DB](https://poe2db.tw/tw/Economy)** 的台服經濟頁，內容採 CC BY-NC-SA 3.0。程式執行時才由使用者的電腦讀取，本專案沒有附上它的資料。
 - **[Electron](https://www.electronjs.org/)**，MIT。
 - **心動小鎮出沒資料**（`lookup/dex.json`）：由玩家公開整理的資料互相比對後重新整理，主要參考 [心動小鎮 BWIKI](https://wiki.biligame.com/heartopiatw/)、[LUDENS GUIDE](https://guide.ludens.com.tw/heartopia/)、[打寶夥伴](https://1p2pstart.tw/23229.html)、[OSLink](https://www.oslink.io/tw/blog/guide/heartopia-fishing-guide-and-fish-location.html)。
-- **星布谷地出沒資料**（`lookup/petit.json`）：改編自 Petit Planet DB Open Data（[petitplanetdb.com](https://petitplanetdb.com/)），採 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，繁中名稱經 [Starsea Log](https://starsealog.com/zh-tw) 整理，並和 [Ludens Media](https://www.ludens.com.tw/petit-planet-fish-list/) 比對。本專案改了格式和部分用字。
+- **星布谷地的出沒、料理、友鄰資料**（`lookup/petit.json`、`lookup/petit-more.json`）：Data sourced from **Petit Planet DB**（[petitplanetdb.wiki](https://petitplanetdb.wiki/)，[petit-planet-open-data](https://github.com/kirahiye/petit-planet-open-data)），採 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。繁中名稱和友鄰喜好對照 [Starsea Log](https://starsealog.com/zh-tw)，部分條件和 [Ludens Media](https://www.ludens.com.tw/petit-planet-fish-list/) 比對。本專案改了格式和部分用字。
 
 本專案是玩家自製，和 HoYoverse、心動網路、Grinding Gear Games 都沒有關係。
 

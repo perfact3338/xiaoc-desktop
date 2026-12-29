@@ -1,7 +1,7 @@
 {
   "name": "xiaoc-desktop",
   "productName": "xiaoc-desktop",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "小c：會動的桌面角色，附流亡黯道2查價、心動小鎮和星布谷地圖鑑（無語音版）",
   "main": "main.js",
   "scripts": { "start": "electron ." },

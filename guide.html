@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>小c 怎麼用</title><style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;font:16px/1.6 "Microsoft JhengHei UI","Noto Sans CJK TC",sans-serif;background:#152238;color:#f4f6fa;overflow:hidden}
+header{position:relative;height:148px;background:#dceb45;color:#152238;padding:30px 34px;flex:none}h1{margin:0;font-size:32px;line-height:1.2}header p{margin:8px 0 0;font-size:16px;font-weight:600}header img{position:absolute;right:26px;bottom:0;height:140px}
+ol{list-style:none;margin:0;padding:10px 34px 0;flex:1}li{display:grid;grid-template-columns:92px 1fr;gap:18px;padding:13px 0;border-bottom:1px solid #2c3d5c}li:last-child{border:0}kbd{justify-self:start;align-self:start;font-weight:700;font-size:16px;line-height:1;font-family:inherit;color:#152238;background:#f4f6fa;border-radius:7px;box-shadow:0 3px 0 #9fb0cc;padding:10px 12px;white-space:nowrap}b{font-size:17px}li p{margin:1px 0 0;color:#c3cee0;font-size:14.5px;line-height:1.55}
+footer{display:flex;gap:12px;padding:12px 34px 26px;flex:none}button{font-weight:700;font-size:16px;font-family:inherit;padding:12px 20px;border-radius:9px;cursor:pointer;border:2px solid #dceb45;background:#dceb45;color:#152238}button.b{background:none;color:#dceb45}:focus-visible{outline:3px solid #fff;outline-offset:3px}</style></head><body>
+<header><h1>嗨，我是小c</h1><p>記住這四件事就會用了</p><img src="art/guide.webp" alt=""></header>
+<ol><li><kbd id="k">F6</kbd><div><b>看不懂就按一下</b><p>滑鼠移到名字上再按。心動小鎮和星布谷地會寫在哪裡、什麼時候抓得到；流亡黯道2 會把獎勵從最貴排下來。</p></div></li>
+<li><kbd>Ctrl + C</kbd><div><b>流亡黯道2 查價</b><p>滑鼠移到物品上按，價格直接跳出來。台服先到設定選伺服器；國際服要另外裝 poe2brain。</p></div></li>
+<li><kbd>？</kbd><div><b>打字問我</b><p>滑鼠移到我身上，按「？」。可以問「雲果喜歡什麼」「現在可以釣什麼」。</p></div></li>
+<li><kbd>拖曳</kbd><div><b>搬家和設定</b><p>按住我可以搬走，按右鍵是設定。遊戲請用「視窗」或「無邊框視窗」，全螢幕會蓋住我。</p></div></li></ol>
+<footer><button id="t">試查一次「獨角仙」</button><button id="x" class="b">知道了</button></footer>
+<script>pc.cfg().then(c=>{document.getElementById('k').textContent=c.scanKey});document.getElementById('t').onclick=()=>pc.begin(true);document.getElementById('x').onclick=()=>pc.begin(false)</script></body></html>
