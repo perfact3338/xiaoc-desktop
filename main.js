@@ -11,7 +11,7 @@ let lines = 0; const log = (...a) => { if (lines++ > 400) return; try { fs.appen
 let win, setw, askw, gw, tray, drag = null;
 const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, upd: cfg.upd, auto: cfg.auto, twIn: cfg.twIn, twKeep: cfg.twKeep, upText: upText || '現在是 ' + app.getVersion(), brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
 const tell = (ch, m) => { for (const w of [win, ch === 'cfg' && setw]) if (w && !w.isDestroyed()) w.webContents.send(ch, m); };
-const market = require('./market.js')({ BrowserWindow, WebContentsView, session, shell, log, keep: () => cfg.twKeep });
+const market = require('./market.js')({ BrowserWindow, WebContentsView, session, shell, log, keep: () => cfg.twKeep, seen: () => cfg.twSeen, mark: v => { if (!!cfg.twSeen !== v) { cfg.twSeen = v; save(); } } });
 const look = require('./lookup')({ site: market, app, BrowserWindow, screen, clipboard, shell, net, nativeImage, log, cfg: () => cfg, tell, pet: () => win });
 app.on('will-quit', () => look.stop());
 
