@@ -73,7 +73,7 @@ def english(text):
             if e: L.append(e.replace(' \n ', '\n') + d); good.append(l)
             elif re.search(r'\d', l) and len(l) < 60: bad.append(l)
         if L: out.append('--------\n' + '\n'.join(L))
-    if rar == 'Currency' or info['cat'] in PRICED: bad = []
+    if rar == 'Currency' or info['cat'] in PRICED or info['cat'] == SUPPORT: bad = []
     info.update(bad=bad[:6], good=len(good)); return '\n'.join(out), info
 def rates():
     from poe2brain.mcp import common
@@ -140,7 +140,7 @@ def table():
     s = common.get_economy_service()._ensure_snapshot(LEAGUE)
     if table.of is not s:
         R = {e.name.casefold(): e.quote for e in s.entries_by_id.values() if e.quote is not None}
-        table.names = {z: next(R[v[0].casefold()] for v in V if v[0].casefold() in R) for z, V in NAMES.items() if len(z) > 1 and any(v[0].casefold() in R and (v[1] == 'UNIQUE' or v[2] in PRICED) for v in V)}; table.of = s
+        table.names = {z: next(R[v[0].casefold()] for v in V if v[0].casefold() in R) for z, V in NAMES.items() if len(z) > 1 and any(v[0].casefold() in R and (v[1] == 'UNIQUE' or v[2] in PRICED or v[2] == SUPPORT) for v in V)}; table.of = s
     return table.names
 table.of = None
 HAN = re.compile('[\u4e00-\u9fff]')
@@ -185,6 +185,7 @@ def scan(lines):
     div = rates(); L = [dict(zh=z, n=n, ref=q.name, ex=q.exalted * n, t=money(q.exalted * n, 0 if z == '神聖石' and n == 1 else div), one=money(q.exalted, 0 if z == '神聖石' else div)) for (z, n), q in got.items()]; L.sort(key=lambda g: -g['ex'])
     for g, x in reals(L): g.update(t=x['t'], ex=x['ex'] * g['n'], real=1)
     return dict(ok=True, kind='scan', list=L[:24], segs=len(seg), un=un[:8], div=div)
+ASKING = re.compile('請問|幫我|我想|查一下|查詢|查|現在|目前|今天|大概|大約|值多少|多少錢|多少|價格|價錢|價位|行情|市價|一顆|一個|是|嗎|呢|啊|價$')
 def ask(q):
     """every name in the question that has a going rate"""
     t = sq(q); got = []; miss = []; used = [False] * len(t)
@@ -193,14 +194,17 @@ def ask(q):
         if any(used[p:p + len(n)]): continue
         used[p:p + len(n)] = [True] * len(n); z = SHORT.get(n, n); V = [v for v in NAMES[z] if v[1] in ('UNIQUE', 'ITEM', 'GEM')]
         if any(g['zh'] == z for g in got) or z in miss: continue
-        gear = [v for v in V if v[1] == 'UNIQUE' or v[2] in PRICED]
+        gear = [v for v in V if v[1] == 'UNIQUE' or v[2] in PRICED or v[2] == SUPPORT]   # lineage support gems have a going rate, the common ones end up in miss
         if not gear:
             if V: miss.append(z)
             continue
         c = next((c for c in (quote(v[0]) for v in gear) if c), None)
         if c: got.append(dict(zh=z, ref=c.name, n=count(t[:p], t[p + len(n):]), ex=c.exalted, d7=c.change_7d_pct, p=p))
         else: miss.append(z)
-    if not got: return dict(ok=False, why='no names', miss=miss[:8])
+    if not got and not miss:                                        # a name typed one or two characters wrong
+        z = re.sub(r'[^\u4e00-\u9fff]', '', ASKING.sub('', t)); T = table(); z = near(z, T) if len(z) > 2 else None
+        if z: c = T[z]; got.append(dict(zh=z, ref=c.name, n=1, ex=c.exalted, d7=c.change_7d_pct, p=0, guess=1))
+    if not got: return dict(ok=False, why='no rate' if miss else 'no names', miss=miss[:8])
     div = rates(); got.sort(key=lambda g: -g['ex'])
     for g in got: g['t'] = money(g['ex'], div); g['all'] = money(g['ex'] * g['n'], div) if g['n'] > 1 else ''
     got.sort(key=lambda g: -g['ex'] * g['n'])
@@ -210,12 +214,16 @@ def ask(q):
     for g in got:
         if g['zh'] == '神聖石': g['t'] = money(g['ex'], 0)
     return dict(ok=True, kind='rate', list=got[:20], miss=miss[:8], div=div)
+SUPPORT = 'Support Skill Gem'
 PRICED = {'Currency', 'SoulCore', 'Omen', 'UncutSkillGem', 'PinnacleKey', 'MapFragment', 'MiscMapItem', 'VaultKey', 'BrequelFruit', 'Breachstone', 'Incubator', 'ExpeditionLogbook'}
 def item(text):
     if re.search('[\u4e00-\u9fff]', text): en, info = english(text)
     else: en, info = text, dict(rarity='', zh='', base='', cat='', ref='', bad=[], good=0, unid=False)
+    if not info['cat'] and re.search(r'^Item Class:\s*Support Gems', text, re.M):
+        L = [l.strip() for l in text.split('\n') if l.strip()]; i = next((i for i, l in enumerate(L) if l.startswith('Rarity:')), -1)
+        if 0 <= i < len(L) - 1: info.update(cat=SUPPORT, ref=L[i + 1], zh=L[i + 1])
     div = rates(); r = dict(ok=True, kind='item', zh=info['zh'], base=info.get('zhbase', ''), rarity=info['rarity'], div=div, bad=info['bad'])
-    if info['cat'] in PRICED or info['rarity'] == 'Currency' or info.get('uz'):
+    if info['cat'] in PRICED or info['cat'] == SUPPORT or info['rarity'] == 'Currency' or info.get('uz'):
         q = quote(info['ref'])
         if q:
             r.update(rate=money(q.exalted, 0 if info['ref'] == 'Divine Orb' else div), ex=q.exalted, d7=q.change_7d_pct); m = re.search(r'Stack Size:\s*([\d,]+)', en); n = int(m[1].replace(',', '')) if m else 1
@@ -225,7 +233,7 @@ def item(text):
                 r.update(rate=x['t'], ex=x['ex'], also=x['also'], warn=x['warn'])
                 if n > 1: r['stack'] = [n, (real(info['ref'], n) or x)['t']]
             if not info.get('uz'): return r
-        elif not info.get('uz') and info['cat'] in PRICED: return dict(ok=False, why='no rate', zh=info['zh'])
+        elif not info.get('uz') and (info['cat'] in PRICED or info['cat'] == SUPPORT): return dict(ok=False, why='no rate', zh=info['zh'])
     if info['rarity'] == 'Normal' and not info['unid'] and 'Item Level' not in en: return dict(ok=False, why='plain')
     from poe2brain.mcp import common
     from poe2brain.http import TradeRateLimited, BrowserVerificationRequired

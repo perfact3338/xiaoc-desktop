@@ -15,7 +15,7 @@ function ask(q, free, at = Date.now()) {
   const t = q.replace(/\s+/g, ''), said = /心動|小鎮/.test(t), star = /星布|谷地/.test(t); if (/POE|流亡|黯道/i.test(t)) return null;
   if (star && !said) return /每日|每天|今日|今天要|今天做|流星|溜溜|螢石|天氣|日常/.test(t) && !/魚|蟲|釣|抓|料理|食譜/.test(t) ? { ok: true, kind: 'daystar' } : null;
   if (/溜溜|[螢萤瑩]石|橡木位置|橡樹位置/.test(t)) { const h = tw(at).getUTCHours(), g = day0(at) - (h < 6 ? DAY : 0); return { ok: true, kind: 'dayspot', list: [...Array(7)].map((_, i) => ({ d: i === 0 ? '今天' : i === 1 ? (h < 6 ? '早上 6 點起' : '明天') : md(g + i * DAY), ...spot(g + i * DAY) })) }; }
-  if (!free && !said || /魚|蟲|鳥|釣|抓|拍|料理|食譜|送|糖|花束|沐雪|在哪裡?買/.test(t)) return null;
+  if (!free && !said || /魚|蟲|鳥|釣|抓|拍|料理|食譜|送|糖|花束|沐雪|雪崩|在哪裡?買/.test(t)) return null;
   const k = KIND.find(x => x[0].test(t)); if (k && (said || t.length < 14)) return { ok: true, kind: 'daysky', name: k[2], list: next(k[1], at, 6) };
   if (/天氣/.test(t) || /今日|每日|今天有什麼|今天的(位置|情報)|日常/.test(t)) return today(at); return null;
 }
