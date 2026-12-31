@@ -87,7 +87,29 @@ def quote(ref):
     E = common.get_economy_service(); s = E._ensure_snapshot(LEAGUE)
     for e in s.entries_by_id.values():
         if e.name.casefold() == ref.casefold() and e.quote is not None: return e.quote
-    q = E.get_price(ref, league=LEAGUE); return q if q is not None and q.name.casefold() == ref.casefold() else None
+    q = E.get_price(ref, league=LEAGUE); k = ref.casefold()
+    if q is not None and q.name.casefold() == k: return q
+    return next((e.quote for e in s.entries_by_id.values() if e.name.casefold() == k + ' (corrupted)' and e.quote is not None), None)      # some jewels only ever drop corrupted
+RARE3 = (('普通', 'Normal'), ('魔法', 'Magic'), ('稀有', 'Rare'))
+def tablets(ref):
+    """a precursor tablet has one price for each rarity"""
+    from poe2brain.mcp import common
+    s = common.get_economy_service()._ensure_snapshot(LEAGUE); R = {e.name.casefold(): e.quote for e in s.entries_by_id.values() if e.quote is not None}
+    return [(z, q) for z, en in RARE3 for q in [R.get(f'{ref} ({en})'.casefold())] if q]
+UNCUT = re.compile(r'(?:等級(\d{1,2})級?的?|(\d{1,2})級的?)?(?:未切割的?)?(技能|精魂|輔助|奇術熔劑)(?:寶石)?(?:[(（]?(?:等級|lv\.?)(\d{1,2})級?[)）]?|(\d{1,2})級)?', re.I)
+def levels(t):
+    """19級技能寶石, 精魂寶石等級18: the way people say it, turned into the name in the list"""
+    def one(m):
+        kind = m[3]; lv = m[1] or m[2] or m[4] or m[5]; whole = m[0]
+        if kind != '奇術熔劑' and '寶石' not in whole or kind == '輔助' and not lv and '未切割' not in whole: return whole
+        base = kind if kind == '奇術熔劑' else '未切割的' + kind + '寶石'
+        if lv: z = f'{base}（等級{int(lv)}）'; return z if z in NAMES else whole
+        return base
+    return UNCUT.sub(one, t)
+def allevels(z):
+    """no level said: every level that has a price, dearest first"""
+    if z not in ('未切割的技能寶石', '未切割的精魂寶石', '未切割的輔助寶石', '精魂寶石', '奇術熔劑'): return []
+    z = '未切割的精魂寶石' if z == '精魂寶石' else z; return [(k, c) for k in NAMES if k.startswith(z + '（') for c in [quote(NAMES[k][0][0])] if c]
 UNIT = {'divine': '神聖石', 'exalted': '崇高石', 'chaos': '混沌石'}
 def deals(ref):
     """what it really changed hands for today, against each of the three orbs. Turning a price in chaos into exalted runs 10 to 40 percent high"""
@@ -140,9 +162,13 @@ def table():
     s = common.get_economy_service()._ensure_snapshot(LEAGUE)
     if table.of is not s:
         R = {e.name.casefold(): e.quote for e in s.entries_by_id.values() if e.quote is not None}
-        table.names = {z: next(R[v[0].casefold()] for v in V if v[0].casefold() in R) for z, V in NAMES.items() if len(z) > 1 and any(v[0].casefold() in R and (v[1] == 'UNIQUE' or v[2] in PRICED or v[2] == SUPPORT) for v in V)}; table.of = s
+        table.names = {z: next(R[v[0].casefold()] for v in V if v[0].casefold() in R) for z, V in NAMES.items() if len(z) > 1 and any(v[0].casefold() in R and (v[1] == 'UNIQUE' or v[2] in PRICED or v[2] == SUPPORT) for v in V)}; table.of = s; table.floor = set()
+        for z, V in NAMES.items():
+            v = next((v for v in V if v[2] == TABLET), None); L = [q for _, q in tablets(v[0])] if v else []
+            if L: table.names[z] = min(L, key=lambda q: q.exalted); table.floor.add(z)                      # which rarity is not known here: the cheapest
+            elif z not in table.names and any(v[1] == 'UNIQUE' and v[0].casefold() + ' (corrupted)' in R for v in V): table.names[z] = next(R[v[0].casefold() + ' (corrupted)'] for v in V if v[0].casefold() + ' (corrupted)' in R)
     return table.names
-table.of = None
+table.of, table.floor = None, set()
 HAN = re.compile('[\u4e00-\u9fff]')
 def near(z, T):
     """a name the reader got one or two characters wrong"""
@@ -183,23 +209,38 @@ def scan(lines):
         n = count(a, b); got[(hit, n)] = T[hit]
     if not got: return dict(ok=False, why='nothing', segs=len(seg), un=un[:8])
     div = rates(); L = [dict(zh=z, n=n, ref=q.name, ex=q.exalted * n, t=money(q.exalted * n, 0 if z == '神聖石' and n == 1 else div), one=money(q.exalted, 0 if z == '神聖石' else div)) for (z, n), q in got.items()]; L.sort(key=lambda g: -g['ex'])
+    for g in L:
+        if g['zh'] in table.floor: g['t'] += ' 起'
     for g, x in reals(L): g.update(t=x['t'], ex=x['ex'] * g['n'], real=1)
     return dict(ok=True, kind='scan', list=L[:24], segs=len(seg), un=un[:8], div=div)
 ASKING = re.compile('請問|幫我|我想|查一下|查詢|查|現在|目前|今天|大概|大約|值多少|多少錢|多少|價格|價錢|價位|行情|市價|一顆|一個|是|嗎|呢|啊|價$')
 def ask(q):
     """every name in the question that has a going rate"""
-    t = sq(q); got = []; miss = []; used = [False] * len(t)
-    P = [(m.start(), n) for n in list(NAMES) + list(SHORT) if len(n) > 1 and n in t for m in re.finditer(re.escape(n), t)]
+    t = levels(sq(q)); got = []; miss = []; note = []; used = [False] * len(t)
+    P = [(m.start(), n) for n in list(NAMES) + list(SHORT) + ['奇術熔劑', '未切割的輔助寶石', '未切割的技能寶石', '未切割的精魂寶石'] if len(n) > 1 and n in t for m in re.finditer(re.escape(n), t)]
     for p, n in sorted(P, key=lambda x: -len(x[1])):
         if any(used[p:p + len(n)]): continue
-        used[p:p + len(n)] = [True] * len(n); z = SHORT.get(n, n); V = [v for v in NAMES[z] if v[1] in ('UNIQUE', 'ITEM', 'GEM')]
+        used[p:p + len(n)] = [True] * len(n); z = SHORT.get(n, n); V = [v for v in NAMES.get(z, []) if v[1] in ('UNIQUE', 'ITEM', 'GEM')]
         if any(g['zh'] == z for g in got) or z in miss: continue
+        tab = next((v for v in V if v[2] == TABLET), None)
+        if tab:
+            L = tablets(tab[0]); said = [k for k, _ in RARE3 if k in t]; L = [x for x in L if x[0] in said] or L
+            for k, c in L: got.append(dict(zh=z + '（' + k + '）', ref=c.name, n=1, ex=c.exalted, d7=c.change_7d_pct, p=p))
+            if L: note = ['碑牌好不好看詞綴，這是最便宜的那種。身上那塊按 Ctrl+C 查會更準']
+            else: miss.append(z)
+            continue
+        lv = allevels(z)
+        if lv:
+            for k, c in sorted(lv, key=lambda x: -x[1].exalted)[:9]: got.append(dict(zh=k, ref=c.name, n=1, ex=c.exalted, d7=c.change_7d_pct, p=p))
+            continue
         gear = [v for v in V if v[1] == 'UNIQUE' or v[2] in PRICED or v[2] == SUPPORT]   # lineage support gems have a going rate, the common ones end up in miss
         if not gear:
             if V: miss.append(z)
             continue
         c = next((c for c in (quote(v[0]) for v in gear) if c), None)
-        if c: got.append(dict(zh=z, ref=c.name, n=count(t[:p], t[p + len(n):]), ex=c.exalted, d7=c.change_7d_pct, p=p))
+        if c:
+            got.append(dict(zh=z, ref=c.name, n=count(t[:p], t[p + len(n):]), ex=c.exalted, d7=c.change_7d_pct, p=p))
+            if c.name.endswith(' (Corrupted)'): note = ['只有已汙染的在賣，這是已汙染的價格']
         else: miss.append(z)
     if not got and not miss:                                        # a name typed one or two characters wrong
         z = re.sub(r'[^\u4e00-\u9fff]', '', ASKING.sub('', t)); T = table(); z = near(z, T) if len(z) > 2 else None
@@ -213,8 +254,8 @@ def ask(q):
     if len(got) > len(unit) and len(unit) and not re.search(r'神聖.{0,6}(多少|價|換|比)', t): got = [g for g in got if g not in unit]   # "值多少神聖" is a unit
     for g in got:
         if g['zh'] == '神聖石': g['t'] = money(g['ex'], 0)
-    return dict(ok=True, kind='rate', list=got[:20], miss=miss[:8], div=div)
-SUPPORT = 'Support Skill Gem'
+    return dict(ok=True, kind='rate', list=got[:20], miss=miss[:8], div=div, note=note)
+SUPPORT, TABLET = 'Support Skill Gem', 'TowerAugment'
 PRICED = {'Currency', 'SoulCore', 'Omen', 'UncutSkillGem', 'PinnacleKey', 'MapFragment', 'MiscMapItem', 'VaultKey', 'BrequelFruit', 'Breachstone', 'Incubator', 'ExpeditionLogbook'}
 def item(text):
     if re.search('[\u4e00-\u9fff]', text): en, info = english(text)
@@ -223,6 +264,11 @@ def item(text):
         L = [l.strip() for l in text.split('\n') if l.strip()]; i = next((i for i, l in enumerate(L) if l.startswith('Rarity:')), -1)
         if 0 <= i < len(L) - 1: info.update(cat=SUPPORT, ref=L[i + 1], zh=L[i + 1])
     div = rates(); r = dict(ok=True, kind='item', zh=info['zh'], base=info.get('zhbase', ''), rarity=info['rarity'], div=div, bad=info['bad'])
+    if info['cat'] == TABLET and not info.get('uz'):               # the going rate of its rarity; what its own words are worth comes from the trade site
+        q = next((c for k, c in tablets(info['ref']) if dict(RARE3)[k] == info['rarity']), None)
+        if q:
+            r.update(rate=money(q.exalted, div), ex=q.exalted, d7=q.change_7d_pct)
+            if info['rarity'] == 'Normal': return r
     if info['cat'] in PRICED or info['cat'] == SUPPORT or info['rarity'] == 'Currency' or info.get('uz'):
         q = quote(info['ref'])
         if q:
@@ -243,6 +289,9 @@ def item(text):
         if 'rate' in r: r['limit'] = x.retry_after; return r
         return dict(ok=False, why='limit', wait=x.retry_after, zh=info['zh'])
     except BrowserVerificationRequired: return r if 'rate' in r else dict(ok=False, why='verify', zh=info['zh'])
+    except Exception as x:
+        if 'rate' not in r: raise
+        print('trade', type(x).__name__, str(x)[:120]); return r         # the going rate is known, so say that
     L = sorted(p.listings, key=lambda x: x.price_exalted); d = p.distribution; v = p.recommended_market_value_exalted or d.securable_median_exalted
     lo, hi = d.p25_exalted, d.median_exalted
     r.update(total=p.total_matches, url=p.trade_url, asks=[money(x.price_exalted, div) for x in L[:6]], est=money(v, div), exact=p.relaxation_steps == 0, dropped=len(p.dropped_filters), used=len(p.matched_filters), craft=p.craft_verdict or '')
