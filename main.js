@@ -3,13 +3,13 @@ const { app, BrowserWindow, ipcMain, screen, Tray, Menu, nativeImage, globalShor
 const path = require('path'), fs = require('fs');
 if (!app.requestSingleInstanceLock()) app.quit();
 const data = f => path.join(app.getPath('userData'), f);
-let cfg = { size: 560, top: true, price: true, scanKey: 'F6', brain: '', realm: 'intl', twLeague: '', disp: '', upd: true, auto: false, twIn: false, twKeep: false, seen: 0, x: null, y: null };
+let cfg = { size: 560, top: true, price: true, scanKey: 'F6', brain: '', realm: 'intl', twLeague: '', disp: '', upd: true, auto: false, twIn: false, twKeep: false, dance: false, danceGame: false, danceTold: 0, seen: 0, x: null, y: null };
 const load = () => { try { Object.assign(cfg, JSON.parse(fs.readFileSync(data('config.json'), 'utf8'))); } catch {} };
 const save = () => { try { fs.mkdirSync(app.getPath('userData'), { recursive: true }); fs.writeFileSync(data('config.json'), JSON.stringify(cfg)); } catch {} };
 // a short record for finding problems: what was looked up and how long it took. It stays on this computer
 let lines = 0; const log = (...a) => { if (lines++ > 400) return; try { fs.appendFileSync(process.env.XC_LOG || data('log.txt'), new Date().toLocaleString('sv') + '  ' + a.join(' ') + '\r\n'); } catch {} };
 let win, setw, askw, gw, tray, drag = null;
-const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, upd: cfg.upd, auto: cfg.auto, twIn: cfg.twIn, twKeep: cfg.twKeep, upText: upText || '現在是 ' + app.getVersion(), brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
+const pub = () => ({ size: cfg.size, top: cfg.top, price: cfg.price, scanKey: cfg.scanKey, disp: cfg.disp, upd: cfg.upd, auto: cfg.auto, dance: cfg.dance, danceGame: cfg.danceGame, twIn: cfg.twIn, twKeep: cfg.twKeep, upText: upText || '現在是 ' + app.getVersion(), brain: cfg.brain, hasPrice: look.hasPrice(), realm: cfg.realm, twLeague: cfg.twLeague, twState: look.twState() });
 const tell = (ch, m) => { for (const w of [win, ch === 'cfg' && setw]) if (w && !w.isDestroyed()) w.webContents.send(ch, m); };
 const market = require('./market.js')({ BrowserWindow, WebContentsView, session, shell, log, keep: () => cfg.twKeep, seen: () => cfg.twSeen, mark: v => { if (!!cfg.twSeen !== v) { cfg.twSeen = v; save(); } } });
 const look = require('./lookup')({ site: market, app, BrowserWindow, screen, clipboard, shell, net, nativeImage, log, cfg: () => cfg, tell, pet: () => win });
@@ -52,7 +52,7 @@ function scanKey() { if (hot) globalShortcut.unregister(hot); hot = KEYS.include
 
 ipcMain.handle('cfg', pub);
 ipcMain.handle('set', (e, o) => {
-  if (typeof o.size === 'number') cfg.size = Math.max(300, Math.min(1000, o.size)); for (const k of ['top', 'price', 'upd', 'auto', 'twIn', 'twKeep']) if (typeof o[k] === 'boolean') cfg[k] = o[k]; if (o.twKeep === false) market.clear().catch(() => {});
+  if (typeof o.size === 'number') cfg.size = Math.max(300, Math.min(1000, o.size)); for (const k of ['top', 'price', 'upd', 'auto', 'twIn', 'twKeep', 'dance', 'danceGame']) if (typeof o[k] === 'boolean') cfg[k] = o[k]; if (o.twKeep === false) market.clear().catch(() => {});
   if (typeof o.disp === 'string') cfg.disp = o.disp.slice(0, 40); if (typeof o.twLeague === 'string') cfg.twLeague = o.twLeague.trim().slice(0, 60); if (['intl', 'tw'].includes(o.realm) && o.realm !== cfg.realm) { cfg.realm = o.realm; Promise.resolve(look.warm()).then(() => tell('cfg', pub())); } if (KEYS.includes(o.scanKey)) { cfg.scanKey = o.scanKey; scanKey(); }
   if (typeof o.size === 'number') { const b = win.getBounds(), d = dims(); win.setBounds({ x: Math.round(b.x + (b.width - d.width) / 2), y: b.y + b.height - d.height, ...d }); const n = win.getBounds(); cfg.x = n.x; cfg.y = n.y; }
   if ('top' in o) win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); menu(); return pub();
@@ -73,6 +73,10 @@ ipcMain.on('drag', (e, on) => {
   clearInterval(drag); drag = null; if (!on) { const b = win.getBounds(); cfg.x = b.x; cfg.y = b.y; return save(); }
   const c = screen.getCursorScreenPoint(), b = win.getBounds(), d = dims(); drag = setInterval(() => { const p = screen.getCursorScreenPoint(); win.setBounds({ x: b.x + p.x - c.x, y: b.y + p.y - c.y, ...d }); }, 12);
 });
+/* ---------- dancing: only when it is switched on. The sound this computer plays goes to her own page, which counts the beat; it is never recorded, kept or sent ---------- */
+ipcMain.on('music', () => { if (process.platform === 'win32' && cfg.dance && win && !win.isDestroyed()) win.webContents.executeJavaScript('hearPC()', true).catch(x => log('music', x.message)); });
+ipcMain.on('mlog', (e, m) => log('music', String(m).slice(0, 120)));
+ipcMain.handle('game', async () => { try { return (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).some(x => /^(Path of Exile 2|流亡黯道|心動小鎮|心动小镇|Heartopia|星布谷地|Petit ?Planet)/i.test(x.name)); } catch { return false; } });
 /* ---------- a newer version? Asks GitHub once a day. He presses the button; only what changed comes down ---------- */
 const REPO = 'perfact3338/xiaoc-desktop', up = require('./upgrade.js'), PL = up.places(app.getPath('userData'), __dirname), HEAD = { 'User-Agent': 'xiaoc-desktop/' + app.getVersion() }, PAGE = 'https://github.com/' + REPO + '/releases/latest';
 let taking = false, upText = ''; const say = t => { upText = t; tell('cfg', pub()); };
@@ -107,11 +111,13 @@ let settled = false, up2 = false; app.on('before-quit', () => { if (up2 && !sett
 function menu() {
   if (!tray) return; tray.setContextMenu(Menu.buildFromTemplate([
     { label: '查一下…', click: asking }, { label: '心動小鎮：今天的橡木、螢石、天氣', click: () => look.todayOut() }, { label: '星布谷地：現在抓得到什麼', click: () => look.nowOut() }, { label: win.isVisible() ? '先躲起來' : '叫她出來', click: () => { if (win.isVisible()) { win.hide(); tell('shown', false); } else { raise(); tell('shown', true); } menu(); } },
-    { label: '放在最上面', type: 'checkbox', checked: cfg.top, click: i => { cfg.top = i.checked; win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); } }, adminItem(), { label: '檢查更新', click: () => { settings(); update(true); } }, { label: '設定', click: settings }, { label: '使用教學', click: guide }, { type: 'separator' }, { label: '關閉', click: () => app.quit() }]));
+    { label: '放在最上面', type: 'checkbox', checked: cfg.top, click: i => { cfg.top = i.checked; win.setAlwaysOnTop(cfg.top, 'screen-saver'); save(); tell('cfg', pub()); } }, { label: '聽到音樂就跳舞', type: 'checkbox', checked: cfg.dance, click: i => { cfg.dance = i.checked; save(); tell('cfg', pub()); } }, adminItem(), { label: '檢查更新', click: () => { settings(); update(true); } }, { label: '設定', click: settings }, { label: '使用教學', click: guide }, { type: 'separator' }, { label: '關閉', click: () => app.quit() }]));
 }
 app.whenReady().then(() => {
   session.defaultSession.setSpellCheckerEnabled(false);
+  session.defaultSession.setPermissionRequestHandler((wc, p, cb) => cb(p === 'display-capture' && !!win && wc === win.webContents && cfg.dance));
+  session.defaultSession.setDisplayMediaRequestHandler((q, cb) => { if (win && q.frame === win.webContents.mainFrame && cfg.dance) cb({ video: q.frame, audio: 'loopback' }); else cb({}); });
   whoami(); load(); open(); tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'art', 'icon.png')).resize({ width: 32, height: 32 })); tray.setToolTip('小c'); menu(); tray.on('click', () => { raise(); tell('shown', true); menu(); });
-  scanKey(); setTimeout(() => look.warm(), 5000); if (!cfg.seen) { cfg.seen = 1; save(); setTimeout(guide, 1500); } setTimeout(() => update(), process.env.XC_UPD ? 3000 : 25000); setInterval(() => update(), 864e5); win.webContents.once('did-finish-load', () => { up2 = true; setTimeout(settle, 5000); }); log('start', app.getVersion(), process.platform, process.getSystemVersion());
+  scanKey(); setTimeout(() => look.warm(), 5000); if (!cfg.seen) { cfg.seen = 1; save(); setTimeout(guide, 1500); } if (!cfg.danceTold) { cfg.danceTold = 1; save(); if (!cfg.dance) setTimeout(() => tell('note', '我會跟著音樂跳舞了！在我身上按右鍵，到設定打開「聽到音樂就跳舞」'), 14000); } setTimeout(() => update(), process.env.XC_UPD ? 3000 : 25000); setInterval(() => update(), 864e5); win.webContents.once('did-finish-load', () => { up2 = true; setTimeout(settle, 5000); }); log('start', app.getVersion(), process.platform, process.getSystemVersion());
 });
 app.on('second-instance', () => { raise(); tell('shown', true); }); app.on('window-all-closed', () => app.quit());
